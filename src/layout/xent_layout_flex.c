@@ -426,6 +426,10 @@ static void flex_copy_distribution_result(FlexChildData *base, float const *base
 	for (uint32_t i = 0u; i < count; ++i) base [i].final_main = base_buffer [i];
 }
 
+static bool flex_has_distribution(float delta, FlexLineData const *line) {
+	return (delta > 0.0f && line->sum_grow > 0.0f) || (delta < 0.0f && line->sum_shrink_weight > 0.0f);
+}
+
 static bool
 flex_distribute_line_main_ispc(XentCtx *ctx, FlexLineData const *line, FlexChildData *children, float delta) {
 	if (!ctx->config.enable_simd || line->count < 32u || !flex_has_distribution(delta, line)) return false;

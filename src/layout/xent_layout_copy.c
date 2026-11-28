@@ -56,31 +56,36 @@ static bool copy_stack_style(XentCtx *ctx, uint32_t di, uint32_t si) {
 		xent_pool_release(&ctx->nodes.stack_pool, sizeof(XentStackComp), &ctx->nodes.cold.stack [di]);
 		return true;
 	}
-	XentStackComp *dst = xent_stack_comp_ensure(&ctx->nodes, di);
+	XentStackComp  from = *src;
+	XentStackComp *dst  = xent_stack_comp_ensure(&ctx->nodes, di);
 	if (!dst) return false;
-	dst->axis     = src->axis;
-	dst->align    = src->align;
-	dst->priority = src->priority;
-	dst->spacer   = src->spacer;
+	dst->axis     = from.axis;
+	dst->align    = from.align;
+	dst->priority = from.priority;
+	dst->spacer   = from.spacer;
 	return true;
+}
+
+static void drop_grid_style(XentCtx *ctx, uint32_t di) {
+	if (!ctx->nodes.cold.grid [di]) return;
+	XentGridComp *old
+	  = ( XentGridComp * ) xent_pool_get(&ctx->nodes.grid_pool, sizeof(*old), ctx->nodes.cold.grid [di]);
+	if (old) {
+		xent_grid_def_free(old->def);
+		old->def = NULL;
+	}
+	xent_pool_release(&ctx->nodes.grid_pool, sizeof(XentGridComp), &ctx->nodes.cold.grid [di]);
 }
 
 static bool copy_grid_style(XentCtx *ctx, uint32_t di, uint32_t si) {
 	XentGridComp const *src = xent_grid_comp_c(&ctx->nodes, si);
 	if (!src) {
-		if (ctx->nodes.cold.grid [di]) {
-			XentGridComp *old
-			  = ( XentGridComp * ) xent_pool_get(&ctx->nodes.grid_pool, sizeof(*old), ctx->nodes.cold.grid [di]);
-			if (old) {
-				xent_grid_def_free(old->def);
-				old->def = NULL;
-			}
-			xent_pool_release(&ctx->nodes.grid_pool, sizeof(XentGridComp), &ctx->nodes.cold.grid [di]);
-		}
+		drop_grid_style(ctx, di);
 		return true;
 	}
-	XentGridDef *def = xent_grid_def_copy(src->def);
-	if (src->def && !def) return false;
+	XentGridComp from = *src;
+	XentGridDef *def  = xent_grid_def_copy(from.def);
+	if (from.def && !def) return false;
 	XentGridComp *dst = xent_grid_comp_ensure(&ctx->nodes, di);
 	if (!dst) {
 		xent_grid_def_free(def);
@@ -88,22 +93,23 @@ static bool copy_grid_style(XentCtx *ctx, uint32_t di, uint32_t si) {
 	}
 	xent_grid_def_free(dst->def);
 	dst->def         = def;
-	dst->row         = src->row;
-	dst->column      = src->column;
-	dst->row_span    = src->row_span;
-	dst->column_span = src->column_span;
+	dst->row         = from.row;
+	dst->column      = from.column;
+	dst->row_span    = from.row_span;
+	dst->column_span = from.column_span;
 	return true;
 }
 
 static bool copy_text_measure(XentCtx *ctx, XentNodeId dst, uint32_t di, uint32_t si) {
 	XentTextComp const *src = xent_text_comp_c(&ctx->nodes, si);
 	if (!src) return xent_settext(ctx, dst, NULL);
-	if (!xent_settext(ctx, dst, src->content)) return false;
+	XentTextComp from = *src;
+	if (!xent_settext(ctx, dst, from.content)) return false;
 	XentTextComp *t = xent_text_comp_ensure(&ctx->nodes, di);
 	if (!t) return false;
-	t->font_size         = src->font_size;
-	t->font_weight       = src->font_weight;
-	t->line_break_policy = src->line_break_policy;
+	t->font_size         = from.font_size;
+	t->font_weight       = from.font_weight;
+	t->line_break_policy = from.line_break_policy;
 	t->intrinsic_valid   = 0u;
 	return true;
 }

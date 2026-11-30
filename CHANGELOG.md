@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.4.1
+
+- the node store is split into a compact hot table and cold component pools
+  that are allocated on demand. A node carries separate layout, paint and
+  semantics dirty flags (`XENT_DIRTY_*`, `xent_mark_paint_dirty`,
+  `xent_clear_dirty`, `xent_has_layout_dirty`), so a semantics change no longer
+  forces a parent to lay out again. `xent_sem_drain_dirty` returns the nodes
+  whose semantics changed;
+- containers cache their measurement for several constraints, which removes
+  the exponential re-measuring of nested auto-sized FLEX containers;
+- node lifecycle events report destroy, reparent and collapse
+  (`XENT_NODE_EVENT_*`);
+- fixed text in a recycled virtual-list row laying out at zero width, one
+  character per line. `xent_copystyle` kept pointers into a cold pool that the
+  next component allocation could reallocate, and now copies the source
+  components by value first;
+- fixed the ISPC build, which still called a removed `flex_has_distribution`.
+
 ## 0.4.0
 
 - added `xent_setcollapsed` / `xent_collapsed`: a collapsed node lays out as

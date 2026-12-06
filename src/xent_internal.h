@@ -39,6 +39,7 @@ typedef struct XentTextStyleBlob {
 
 typedef struct XentTextCacheKey {
 	char const         *text;
+	char const         *locale;
 	XentTextStyleBlob   style;
 	float               font_size;
 	uint16_t            font_weight;
@@ -47,11 +48,13 @@ typedef struct XentTextCacheKey {
 	XentTextTrim        trim;
 	XentLineBreakPolicy line_break_policy;
 	XentMeasureMode     width_mode;
+	XentDirection       direction;
 } XentTextCacheKey;
 
 typedef struct XentCachedTextKey {
 	uint64_t hash;
 	char    *text;
+	char    *locale;
 	uint8_t *style_bytes;
 	uint32_t style_size;
 	float    font_size;
@@ -61,6 +64,7 @@ typedef struct XentCachedTextKey {
 	uint8_t  trim;
 	uint8_t  line_break_policy;
 	uint8_t  width_mode;
+	uint8_t  direction;
 } XentCachedTextKey;
 
 typedef struct XentTextCacheEntry {
@@ -160,11 +164,13 @@ typedef struct XentTextComp {
 	uint8_t      intrinsic_valid;
 	uint8_t      intrinsic_line_break_policy;
 	uint8_t      intrinsic_width_mode;
+	uint8_t      intrinsic_direction;
 	uint16_t     font_weight;
 	uint16_t     intrinsic_font_weight;
 	uint32_t     run_count;
 	uint32_t     max_lines;
 	uint32_t     intrinsic_lines;
+	uint64_t     intrinsic_lang_hash;
 	float        font_size;
 	float        intrinsic_constraint_w;
 	float        intrinsic_font_size;
@@ -173,6 +179,7 @@ typedef struct XentTextComp {
 	float        intrinsic_baseline;
 	char        *content;
 	char        *font_family;
+	char        *lang;
 	XentTextRun *runs;
 } XentTextComp;
 

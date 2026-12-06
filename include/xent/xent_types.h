@@ -262,6 +262,7 @@ typedef struct XentTextMeasureReq {
 	XentTextRun const  *runs;
 	uint32_t            run_count;
 	char const         *font_family;
+	char const         *locale;
 	float               font_size;
 	uint16_t            font_weight;
 	float               width_constraint;
@@ -269,6 +270,7 @@ typedef struct XentTextMeasureReq {
 	XentTextTrim        trim;
 	XentLineBreakPolicy line_break_policy;
 	XentMeasureMode     width_mode;
+	XentDirection       direction;
 } XentTextMeasureReq;
 
 typedef uint64_t XentFontId;

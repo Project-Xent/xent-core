@@ -95,6 +95,7 @@ static XentTextCacheKey
 text_cache_key_from_measure_request(XentCtx const *ctx, XentTextMeasureReq const *request, XentTextStyleBlob style) {
 	XentTextCacheKey key = {
 	  request->text,
+	  request->locale ? request->locale : "",
 	  style,
 	  request->font_size,
 	  request->font_weight,
@@ -103,6 +104,7 @@ text_cache_key_from_measure_request(XentCtx const *ctx, XentTextMeasureReq const
 	  request->trim,
 	  request->line_break_policy,
 	  request->width_mode,
+	  request->direction,
 	};
 	normalize_text_cache_key_for_backend(ctx, &key);
 	return key;
@@ -152,9 +154,11 @@ void xent_text_release_node(XentNodeStore *nodes, uint32_t index) {
 	if (!t) return;
 	free(t->content);
 	free(t->font_family);
+	free(t->lang);
 	free(t->runs);
 	t->content     = NULL;
 	t->font_family = NULL;
+	t->lang        = NULL;
 	t->runs        = NULL;
 	t->run_count   = 0u;
 }
@@ -245,27 +249,66 @@ bool xent_setfontweight(XentCtx *ctx, XentNodeId node, uint16_t weight) {
 	return true;
 }
 
-bool xent_setfontfamily(XentCtx *ctx, XentNodeId node, char const *family) {
+static bool opt_str_eq(char const *a, char const *b) {
+	if (a == b) return true;
+	return a && b && strcmp(a, b) == 0;
+}
+
+static bool dup_opt_str(char const *next, char **out) {
+	if (!next) {
+		*out = NULL;
+		return true;
+	}
+	*out = xent_strdup(XENT_ALLOC_TEXT, next);
+	return *out != NULL;
+}
+
+static bool
+set_optional_text_field(XentCtx *ctx, XentNodeId node, char const *val, size_t field_offset, bool subtree_sem) {
 	if (!xent_node_valid(ctx, node)) return false;
 
 	uint32_t            index = xent_node_index(node);
-	char const         *next  = (family && family [0] != '\0') ? family : NULL;
+	char const         *next  = (val && val [0] != '\0') ? val : NULL;
 	XentTextComp const *cur   = xent_text_comp_c(&ctx->nodes, index);
-	char const         *old   = cur ? cur->font_family : NULL;
-	if ((!old && !next) || (old && next && strcmp(old, next) == 0)) return true;
+	char const         *old   = cur ? *( char const *const * ) (( uint8_t const * ) cur + field_offset) : NULL;
+	if (opt_str_eq(old, next)) return true;
 
-	XentTextComp *t = xent_text_comp_ensure(&ctx->nodes, index);
-	if (!t) return false;
-	char *copy = NULL;
-	if (next) {
-		copy = xent_strdup(XENT_ALLOC_TEXT, next);
-		if (!copy) return false;
+	XentTextComp *t    = xent_text_comp_ensure(&ctx->nodes, index);
+	char         *copy = NULL;
+	if (!t || !dup_opt_str(next, &copy)) return false;
+
+	char **dst = ( char ** ) (( uint8_t * ) t + field_offset);
+	free(*dst);
+	*dst = copy;
+	if (!subtree_sem) {
+		text_node_restyled(ctx, node);
+		return true;
 	}
-
-	free(t->font_family);
-	t->font_family = copy;
-	text_node_restyled(ctx, node);
+	text_subtree_restyled(ctx, node);
+	xent_mark_dirty(ctx, node, XENT_DIRTY_LAYOUT | XENT_DIRTY_SEMANTICS | XENT_DIRTY_SUBTREE);
 	return true;
+}
+
+bool xent_setfontfamily(XentCtx *ctx, XentNodeId node, char const *family) {
+	return set_optional_text_field(ctx, node, family, offsetof(XentTextComp, font_family), false);
+}
+
+bool xent_setlang(XentCtx *ctx, XentNodeId node, char const *lang) {
+	return set_optional_text_field(ctx, node, lang, offsetof(XentTextComp, lang), true);
+}
+
+char const *xent_lang(XentCtx const *ctx, XentNodeId node) {
+	if (!xent_node_valid(ctx, node)) return "";
+	XentTextComp const *t = xent_text_comp_c(&ctx->nodes, xent_node_index(node));
+	return (t && t->lang) ? t->lang : "";
+}
+
+char const *xent_resolved_lang(XentCtx const *ctx, XentNodeId node) {
+	for (; xent_node_valid(ctx, node); node = xent_node_parent(ctx, node)) {
+		XentTextComp const *t = xent_text_comp_c(&ctx->nodes, xent_node_index(node));
+		if (t && t->lang && t->lang [0] != '\0') return t->lang;
+	}
+	return "";
 }
 
 bool xent_setlinebreak(XentCtx *ctx, XentNodeId node, XentLineBreakPolicy policy) {

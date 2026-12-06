@@ -46,15 +46,19 @@ static uint64_t hash_bytes(uint64_t hash, void const *data, size_t size) {
 }
 
 static uint64_t hash_text_cache_key(XentTextCacheKey const *key) {
-	uint8_t  narrow [3] = {( uint8_t ) key->trim, ( uint8_t ) key->line_break_policy, ( uint8_t ) key->width_mode};
-	uint64_t hash       = 1469598103934665603ull;
-	hash                = hash_bytes(hash, key->text, strlen(key->text));
-	hash                = hash_bytes(hash, key->style.bytes, key->style.size);
-	hash                = hash_bytes(hash, &key->font_size, sizeof(key->font_size));
-	hash                = hash_bytes(hash, &key->font_weight, sizeof(key->font_weight));
-	hash                = hash_bytes(hash, &key->width_constraint, sizeof(key->width_constraint));
-	hash                = hash_bytes(hash, &key->max_lines, sizeof(key->max_lines));
-	hash                = hash_bytes(hash, narrow, sizeof(narrow));
+	uint8_t narrow [4] = {
+	  ( uint8_t ) key->trim, ( uint8_t ) key->line_break_policy, ( uint8_t ) key->width_mode,
+	  ( uint8_t ) key->direction};
+	char const *locale = key->locale ? key->locale : "";
+	uint64_t    hash   = 1469598103934665603ull;
+	hash               = hash_bytes(hash, key->text, strlen(key->text));
+	hash               = hash_bytes(hash, locale, strlen(locale) + 1u);
+	hash               = hash_bytes(hash, key->style.bytes, key->style.size);
+	hash               = hash_bytes(hash, &key->font_size, sizeof(key->font_size));
+	hash               = hash_bytes(hash, &key->font_weight, sizeof(key->font_weight));
+	hash               = hash_bytes(hash, &key->width_constraint, sizeof(key->width_constraint));
+	hash               = hash_bytes(hash, &key->max_lines, sizeof(key->max_lines));
+	hash               = hash_bytes(hash, narrow, sizeof(narrow));
 	return hash ? hash : 1ull;
 }
 
@@ -64,6 +68,8 @@ static bool cached_style_matches(XentCachedTextKey const *cached, XentTextStyleB
 }
 
 static bool cached_text_key_matches(XentCachedTextKey const *cached, XentTextCacheKey const *key, uint64_t key_hash) {
+	char const *locale        = key->locale ? key->locale : "";
+	char const *cached_locale = cached->locale ? cached->locale : "";
 	return cached->hash == key_hash
 	    && float_bits_equal(cached->font_size, key->font_size)
 	    && cached->font_weight == key->font_weight
@@ -72,7 +78,9 @@ static bool cached_text_key_matches(XentCachedTextKey const *cached, XentTextCac
 	    && cached->trim == ( uint8_t ) key->trim
 	    && cached->line_break_policy == ( uint8_t ) key->line_break_policy
 	    && cached->width_mode == ( uint8_t ) key->width_mode
+	    && cached->direction == ( uint8_t ) key->direction
 	    && cached_style_matches(cached, &key->style)
+	    && strcmp(cached_locale, locale) == 0
 	    && strcmp(cached->text, key->text) == 0;
 }
 
@@ -88,9 +96,18 @@ static bool cached_style_copy(XentCachedTextKey *cached, XentTextStyleBlob const
 static bool cached_text_key_copy(XentCachedTextKey *cached, XentTextCacheKey const *key, uint64_t key_hash) {
 	cached->text = xent_strdup(XENT_ALLOC_TEXT, key->text);
 	if (!cached->text) return false;
-	if (!cached_style_copy(cached, &key->style)) {
+	char const *locale = key->locale ? key->locale : "";
+	cached->locale     = locale [0] ? xent_strdup(XENT_ALLOC_TEXT, locale) : NULL;
+	if (locale [0] && !cached->locale) {
 		free(cached->text);
 		cached->text = NULL;
+		return false;
+	}
+	if (!cached_style_copy(cached, &key->style)) {
+		free(cached->text);
+		free(cached->locale);
+		cached->text   = NULL;
+		cached->locale = NULL;
 		return false;
 	}
 
@@ -102,13 +119,16 @@ static bool cached_text_key_copy(XentCachedTextKey *cached, XentTextCacheKey con
 	cached->trim              = ( uint8_t ) key->trim;
 	cached->line_break_policy = ( uint8_t ) key->line_break_policy;
 	cached->width_mode        = ( uint8_t ) key->width_mode;
+	cached->direction         = ( uint8_t ) key->direction;
 	return true;
 }
 
 static void cached_text_key_release(XentCachedTextKey *key) {
 	free(key->text);
+	free(key->locale);
 	free(key->style_bytes);
 	key->text        = NULL;
+	key->locale      = NULL;
 	key->style_bytes = NULL;
 	key->style_size  = 0u;
 }

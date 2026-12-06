@@ -52,14 +52,28 @@ make_intrinsic_input(XentCtx const *ctx, XentNodeId node, float available_w, flo
 	return input;
 }
 
+static uint64_t hash_lang_tag(char const *lang) {
+	uint64_t h = 1469598103934665603ull;
+	if (!lang) return h;
+	for (char const *p = lang; *p; ++p) {
+		h ^= ( uint8_t ) *p;
+		h *= 1099511628211ull;
+	}
+	return h;
+}
+
 static bool has_intrinsic_cache(XentCtx const *ctx, XentNodeId node, XentIntrinsicInput const *input) {
 	XentTextComp const *tc = xent_text_comp_c(&ctx->nodes, xent_node_index(node));
 	if (!tc || tc->intrinsic_valid == 0u) return false;
+	XentDirection dir   = xent_resolved_dir(ctx, node);
+	uint64_t      lhash = hash_lang_tag(xent_resolved_lang(ctx, node));
 	return tc->intrinsic_font_size == xent_fontsize(ctx, node)
 	    && tc->intrinsic_font_weight == xent_fontweight(ctx, node)
 	    && tc->intrinsic_constraint_w == input->text_constraint
 	    && tc->intrinsic_line_break_policy == ( uint8_t ) input->line_break_policy
-	    && tc->intrinsic_width_mode == ( uint8_t ) input->width_mode;
+	    && tc->intrinsic_width_mode == ( uint8_t ) input->width_mode
+	    && tc->intrinsic_direction == ( uint8_t ) dir
+	    && tc->intrinsic_lang_hash == lhash;
 }
 
 static XentTextMetrics read_intrinsic_cache(XentCtx const *ctx, XentNodeId node) {
@@ -74,7 +88,9 @@ static XentTextMetrics read_intrinsic_cache(XentCtx const *ctx, XentNodeId node)
 
 static void
 write_intrinsic_cache(XentCtx *ctx, XentNodeId node, XentIntrinsicInput const *input, XentTextMetrics const *metrics) {
-	XentTextComp *tc = xent_text_comp_ensure(&ctx->nodes, xent_node_index(node));
+	XentDirection dir   = xent_resolved_dir(ctx, node);
+	uint64_t      lhash = hash_lang_tag(xent_resolved_lang(ctx, node));
+	XentTextComp *tc    = xent_text_comp_ensure(&ctx->nodes, xent_node_index(node));
 	if (!tc) return;
 	tc->intrinsic_valid             = 1u;
 	tc->intrinsic_constraint_w      = input->text_constraint;
@@ -82,6 +98,8 @@ write_intrinsic_cache(XentCtx *ctx, XentNodeId node, XentIntrinsicInput const *i
 	tc->intrinsic_font_weight       = xent_fontweight(ctx, node);
 	tc->intrinsic_line_break_policy = ( uint8_t ) input->line_break_policy;
 	tc->intrinsic_width_mode        = ( uint8_t ) input->width_mode;
+	tc->intrinsic_direction         = ( uint8_t ) dir;
+	tc->intrinsic_lang_hash         = lhash;
 	tc->intrinsic_w                 = metrics->width;
 	tc->intrinsic_h                 = metrics->height;
 	tc->intrinsic_lines             = metrics->line_count;
@@ -113,6 +131,7 @@ measure_intrinsic_text(XentCtx *ctx, XentNodeId node, XentIntrinsicInput const *
 	  .runs              = tc ? tc->runs : NULL,
 	  .run_count         = tc ? tc->run_count : 0u,
 	  .font_family       = tc ? tc->font_family : NULL,
+	  .locale            = xent_resolved_lang(ctx, node),
 	  .font_size         = xent_fontsize(ctx, node),
 	  .font_weight       = xent_fontweight(ctx, node),
 	  .width_constraint  = input->text_constraint,
@@ -120,6 +139,7 @@ measure_intrinsic_text(XentCtx *ctx, XentNodeId node, XentIntrinsicInput const *
 	  .trim              = tc ? ( XentTextTrim ) tc->trim : XENT_TEXT_TRIM_NONE,
 	  .line_break_policy = input->line_break_policy,
 	  .width_mode        = input->width_mode,
+	  .direction         = xent_resolved_dir(ctx, node),
 	};
 	if (!xent_text_measure(ctx, &request, out_metrics)) return false;
 

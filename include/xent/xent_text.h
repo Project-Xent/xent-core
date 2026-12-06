@@ -35,6 +35,9 @@ float                  xent_fontsize(XentCtx const *ctx, XentNodeId node);
 uint16_t               xent_fontweight(XentCtx const *ctx, XentNodeId node);
 /** Copies `family`. NULL or "" clears it. The caller may free it. */
 bool                   xent_setfontfamily(XentCtx *ctx, XentNodeId node, char const *family);
+bool                   xent_setlang(XentCtx *ctx, XentNodeId node, char const *lang);
+char const            *xent_lang(XentCtx const *ctx, XentNodeId node);
+char const            *xent_resolved_lang(XentCtx const *ctx, XentNodeId node);
 bool                   xent_setlinebreak(XentCtx *ctx, XentNodeId node, XentLineBreakPolicy policy);
 XentLineBreakPolicy    xent_linebreak(XentCtx const *ctx, XentNodeId node);
 bool                   xent_settexttrim(XentCtx *ctx, XentNodeId node, XentTextTrim trim);

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.4.2
+
+- added per-node BCP-47 language inheritance (`xent_setlang`, `xent_lang`,
+  `xent_resolved_lang`). Passing `NULL` or `""` clears a node's override so it
+  inherits from its ancestors again; changing the tag marks the subtree dirty
+  for layout and semantics, and `xent_copystyle` copies it with the text state;
+- added `locale` and `direction` to `XentTextMeasureReq`. Both the per-node
+  intrinsic text cache and the context-wide text cache key on the resolved
+  `locale` and `direction`, so ancestor language or reading-direction changes
+  remeasure descendants;
+- added `locale` to `XentTextStyle` and `locale_offset` / `locale_len` to
+  `XentDlCmd.u.text` so display lists carry the resolved text locale.
+
+### Breaking changes
+
+| Change | Migration |
+| --- | --- |
+| `XentTextMeasureReq` includes `locale` and `direction` | Rebuild callers and zero-initialize `XentTextMeasureReq` or fill in both fields |
+| `XentTextStyle` and `XentDlCmd.u.text` include `locale` / `locale_offset` / `locale_len` | Rebuild consumers of `xent_display.h` and zero-initialize `XentTextStyle` |
+
 ## 0.4.1
 
 - the node store is split into a compact hot table and cold component pools

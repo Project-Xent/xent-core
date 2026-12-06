@@ -73,9 +73,11 @@ static void free_cold_resources(XentCtx *ctx) {
 		if (!t || !t->active) continue;
 		free(t->content);
 		free(t->font_family);
+		free(t->lang);
 		free(t->runs);
 		t->content     = NULL;
 		t->font_family = NULL;
+		t->lang        = NULL;
 		t->runs        = NULL;
 	}
 	for (uint32_t s = 1u; s <= n->sem_pool.count; ++s) {

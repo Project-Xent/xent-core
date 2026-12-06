@@ -170,20 +170,25 @@ bool xent_dl_drawtextstyle(
 	    && style->font_family [0]
 	    && !display_append_string(b, style->font_family, &font_off, &font_len))
 		return false;
-	XentDlCmd cmd          = {.op = XENT_DL_DRAWTEXT};
-	cmd.u.text.bounds      = bounds;
-	cmd.u.text.text_offset = off;
-	cmd.u.text.text_len    = len;
-	cmd.u.text.font_offset = font_off;
-	cmd.u.text.font_len    = font_len;
-	cmd.u.text.font_size   = style->font_size;
-	cmd.u.text.font_weight = style->font_weight;
-	cmd.u.text.h_align     = style->h_align;
-	cmd.u.text.v_align     = style->v_align;
-	cmd.u.text.flags       = style->flags;
-	cmd.u.text.max_lines   = style->max_lines;
-	cmd.u.text.trim        = ( uint8_t ) style->trim;
-	cmd.u.text.color       = color;
+	uint32_t locale_off = 0u, locale_len = 0u;
+	if (style->locale && style->locale [0] && !display_append_string(b, style->locale, &locale_off, &locale_len))
+		return false;
+	XentDlCmd cmd            = {.op = XENT_DL_DRAWTEXT};
+	cmd.u.text.bounds        = bounds;
+	cmd.u.text.text_offset   = off;
+	cmd.u.text.text_len      = len;
+	cmd.u.text.font_offset   = font_off;
+	cmd.u.text.font_len      = font_len;
+	cmd.u.text.locale_offset = locale_off;
+	cmd.u.text.locale_len    = locale_len;
+	cmd.u.text.font_size     = style->font_size;
+	cmd.u.text.font_weight   = style->font_weight;
+	cmd.u.text.h_align       = style->h_align;
+	cmd.u.text.v_align       = style->v_align;
+	cmd.u.text.flags         = style->flags;
+	cmd.u.text.max_lines     = style->max_lines;
+	cmd.u.text.trim          = ( uint8_t ) style->trim;
+	cmd.u.text.color         = color;
 	return display_push(b, cmd);
 }
 

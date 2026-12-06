@@ -79,6 +79,7 @@ typedef struct XentTextStyle {
 	uint8_t      max_lines;
 	XentTextTrim trim;
 	char const  *font_family;
+	char const  *locale;
 } XentTextStyle;
 
 typedef enum XentImageFit
@@ -114,6 +115,8 @@ typedef struct XentDlCmd {
 			uint32_t  text_len;
 			uint32_t  font_offset;
 			uint32_t  font_len;
+			uint32_t  locale_offset;
+			uint32_t  locale_len;
 			float     font_size;
 			uint16_t  font_weight;
 			uint8_t   h_align;

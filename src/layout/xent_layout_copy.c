@@ -102,9 +102,10 @@ static bool copy_grid_style(XentCtx *ctx, uint32_t di, uint32_t si) {
 
 static bool copy_text_measure(XentCtx *ctx, XentNodeId dst, uint32_t di, uint32_t si) {
 	XentTextComp const *src = xent_text_comp_c(&ctx->nodes, si);
-	if (!src) return xent_settext(ctx, dst, NULL);
+	if (!src) return xent_settext(ctx, dst, NULL) && xent_setlang(ctx, dst, NULL);
 	XentTextComp from = *src;
 	if (!xent_settext(ctx, dst, from.content)) return false;
+	if (!xent_setlang(ctx, dst, from.lang)) return false;
 	XentTextComp *t = xent_text_comp_ensure(&ctx->nodes, di);
 	if (!t) return false;
 	t->font_size         = from.font_size;

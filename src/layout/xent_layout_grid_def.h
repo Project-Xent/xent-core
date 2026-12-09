@@ -14,10 +14,10 @@ typedef struct XentGridDef {
 	float   *col_values;
 } XentGridDef;
 
-void         xent_grid_def_free(XentGridDef *def);
+void         xent_griddef_free(XentGridDef *def);
 
-XentGridDef *xent_grid_def_copy(XentGridDef const *src);
+XentGridDef *xent_griddef_copy(XentGridDef const *src);
 
-XentGridDef *xent_grid_def_ensure(XentGridDef **slot);
+XentGridDef *xent_griddef_ensure(XentGridDef **slot);
 
 #endif

@@ -6,7 +6,7 @@ semantics, focus, lifecycle observers, and immutable display lists. It has no
 platform headers or external runtime dependency.
 
 Text shaping, rasterization, native input, and accessibility bridges belong to
-the platform host. Fluxent, for example, measures and renders text with
+the platform host. `fluxent`, for example, measures and renders text with
 DirectWrite.
 
 ## Contracts

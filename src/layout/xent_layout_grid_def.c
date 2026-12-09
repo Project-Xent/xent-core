@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-void xent_grid_def_free(XentGridDef *def) {
+void xent_griddef_free(XentGridDef *def) {
 	if (!def) return;
 	free(def->row_modes);
 	free(def->row_values);
@@ -13,7 +13,7 @@ void xent_grid_def_free(XentGridDef *def) {
 	free(def);
 }
 
-XentGridDef *xent_grid_def_ensure(XentGridDef **slot) {
+XentGridDef *xent_griddef_ensure(XentGridDef **slot) {
 	if (!*slot) *slot = ( XentGridDef * ) calloc(1, sizeof(XentGridDef));
 	return *slot;
 }
@@ -36,7 +36,7 @@ static bool dup_tracks(uint8_t **modes, float **values, uint32_t count, uint8_t 
 	return true;
 }
 
-XentGridDef *xent_grid_def_copy(XentGridDef const *src) {
+XentGridDef *xent_griddef_copy(XentGridDef const *src) {
 	if (!src) return NULL;
 	XentGridDef *dst = ( XentGridDef * ) calloc(1, sizeof(*dst));
 	if (!dst) return NULL;
@@ -47,7 +47,7 @@ XentGridDef *xent_grid_def_copy(XentGridDef const *src) {
 	if (!dup_tracks(&dst->row_modes, &dst->row_values, src->row_count, src->row_modes, src->row_values)
 	    || !dup_tracks(&dst->col_modes, &dst->col_values, src->col_count, src->col_modes, src->col_values))
 	{
-		xent_grid_def_free(dst);
+		xent_griddef_free(dst);
 		return NULL;
 	}
 	return dst;

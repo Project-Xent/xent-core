@@ -12,7 +12,7 @@ typedef struct XentDirtyPlan {
 	XentLayoutStrategy strategy;
 } XentDirtyPlan;
 
-bool xent_layout_skip_collapsed(XentCtx *ctx, XentNodeId child, float x, float y) {
+bool xent_layout_skipcollapsed(XentCtx *ctx, XentNodeId child, float x, float y) {
 	uint32_t i = xent_node_index(child);
 	if (!ctx->nodes.layout.collapsed [i]) return false;
 	ctx->nodes.layout.decided_w [i] = 0.0f;
@@ -22,23 +22,23 @@ bool xent_layout_skip_collapsed(XentCtx *ctx, XentNodeId child, float x, float y
 	return true;
 }
 
-void xent_layout_zero_collapsed(XentCtx *ctx, XentNodeId parent, float x, float y) {
+void xent_layout_zerocollapsed(XentCtx *ctx, XentNodeId parent, float x, float y) {
 	for (XentNodeId child = ctx->nodes.topology.first_child [xent_node_index(parent)]; child != XENT_NODE_INVALID;
 	  child               = ctx->nodes.topology.next_sibling [xent_node_index(child)])
-		( void ) xent_layout_skip_collapsed(ctx, child, x, y);
+		( void ) xent_layout_skipcollapsed(ctx, child, x, y);
 }
 
-void xent_layout_dispatch_node(XentLayoutRequest const *request) {
+void xent_layout_dispatchnode(XentLayoutRequest const *request) {
 	XentCtx   *ctx  = request->ctx;
 	XentNodeId node = request->node;
-	if (xent_layout_skip_collapsed(ctx, node, request->origin_x, request->origin_y)) return;
+	if (xent_layout_skipcollapsed(ctx, node, request->origin_x, request->origin_y)) return;
 	XentProtocol protocol = ( XentProtocol ) ctx->nodes.layout.protocol [xent_node_index(node)];
 	switch (protocol) {
-	case XENT_PROTOCOL_FLEX       : xent_layout_node_flex(request); break;
-	case XENT_PROTOCOL_SWIFTSTACK : xent_layout_node_swiftstack(request); break;
-	case XENT_PROTOCOL_GRID       : xent_layout_node_grid(request); break;
+	case XENT_PROTOCOL_FLEX       : xent_layout_nodeflex(request); break;
+	case XENT_PROTOCOL_SWIFTSTACK : xent_layout_nodeswiftstack(request); break;
+	case XENT_PROTOCOL_GRID       : xent_layout_nodegrid(request); break;
 	case XENT_PROTOCOL_ABSOLUTE   :
-	default                       : xent_layout_node_absolute(request); break;
+	default                       : xent_layout_nodeabsolute(request); break;
 	}
 }
 
@@ -124,7 +124,7 @@ static uint32_t collect_recompute_roots(
 	return compact_roots(out_roots, root_count);
 }
 
-static XentRootSnapshot const *find_root_snapshot(XentCtx const *ctx, XentNodeId root) {
+static XentRootSnap const *find_root_snapshot(XentCtx const *ctx, XentNodeId root) {
 	for (uint32_t i = 0u; i < XENT_ROOT_SNAPSHOT_SLOTS; ++i)
 		if (ctx->root_snapshots [i].root == root) return &ctx->root_snapshots [i];
 	return NULL;
@@ -150,7 +150,7 @@ static void store_root_snapshot(
 		}
 	}
 	uint32_t kept              = update_count ? node_count : ctx->root_snapshots [slot].node_count;
-	ctx->root_snapshots [slot] = (XentRootSnapshot) {
+	ctx->root_snapshots [slot] = (XentRootSnap) {
 	  .root        = root,
 	  .available_w = available_w,
 	  .available_h = available_h,
@@ -159,10 +159,10 @@ static void store_root_snapshot(
 	};
 }
 
-void xent_invalidate_root_snapshots(XentCtx *ctx, XentNodeId node) {
+void xent_invalidate_rootsnapshots(XentCtx *ctx, XentNodeId node) {
 	for (uint32_t i = 0u; i < XENT_ROOT_SNAPSHOT_SLOTS; ++i) {
 		if (node != XENT_NODE_INVALID && ctx->root_snapshots [i].root != node) continue;
-		ctx->root_snapshots [i] = (XentRootSnapshot) {
+		ctx->root_snapshots [i] = (XentRootSnap) {
 		  .root        = XENT_NODE_INVALID,
 		  .available_w = NAN,
 		  .available_h = NAN,
@@ -173,7 +173,7 @@ void xent_invalidate_root_snapshots(XentCtx *ctx, XentNodeId node) {
 
 static bool
 can_reuse_root_snapshot(XentCtx const *ctx, XentNodeId root, float available_width, float available_height) {
-	XentRootSnapshot const *snap = find_root_snapshot(ctx, root);
+	XentRootSnap const *snap = find_root_snapshot(ctx, root);
 	if (!snap) return false;
 	if (!isfinite(snap->available_w) || !isfinite(snap->available_h)) return false;
 	if (snap->available_w != available_width || snap->available_h != available_height) return false;
@@ -206,7 +206,7 @@ static uint32_t count_subtree_nodes(XentCtx const *ctx, XentNodeId root, XentNod
 }
 
 static uint32_t count_dirty_nodes(XentCtx *ctx, XentNodeId root) {
-	xent_compact_dirty_nodes(ctx);
+	xent_compact_dirtynodes(ctx);
 	uint32_t dirty_count = 0u;
 	for (uint32_t i = 0; i < ctx->dirty_count; ++i) {
 		XentNodeId node = ctx->dirty_nodes [i];
@@ -296,7 +296,7 @@ static void run_dirty_plan(XentCtx *ctx, XentDirtyPlan const *plan) {
 		float      origin_y    = ctx->nodes.layout.abs_y [idx] - ctx->nodes.layout.abs_pos_y [idx];
 		XentNodeId parent      = ctx->nodes.topology.parent [idx];
 		bool       flow_parent = parent != XENT_NODE_INVALID && is_flow_layout_container(ctx, parent);
-		xent_layout_dispatch_node(&(XentLayoutRequest) {
+		xent_layout_dispatchnode(&(XentLayoutRequest) {
 		  ctx, root, ctx->nodes.layout.decided_w [idx], ctx->nodes.layout.decided_h [idx], origin_x, origin_y,
 		  flow_parent, flow_parent});
 	}
@@ -331,7 +331,7 @@ static void run_selected_layout(
 		return;
 	}
 	if (strategy == XENT_LAYOUT_STRATEGY_FULL)
-		xent_layout_dispatch_node(&(XentLayoutRequest) {
+		xent_layout_dispatchnode(&(XentLayoutRequest) {
 		  ctx, inputs->root, inputs->available_width, inputs->available_height, 0.0f, 0.0f});
 }
 
@@ -346,13 +346,13 @@ static bool prepare_layout_work_order(
 	}
 
 	if (strategy == XENT_LAYOUT_STRATEGY_DIRTY)
-		return xent_build_preorder_roots(ctx, dirty_plan->roots, dirty_plan->root_count);
+		return xent_build_preorderroots(ctx, dirty_plan->roots, dirty_plan->root_count);
 
 	ctx->work_count = 0u;
 	return true;
 }
 
-bool xent_has_layout_dirty(XentCtx const *ctx, XentNodeId root) {
+bool xent_layout_dirty(XentCtx const *ctx, XentNodeId root) {
 	if (!xent_node_valid(ctx, root) || ctx->dirty_count == 0u) return false;
 	if (xent_dirty_direct(ctx->nodes.layout.dirty_flags [xent_node_index(root)])) return true;
 	for (uint32_t i = 0u; i < ctx->dirty_count; ++i) {
@@ -370,9 +370,9 @@ bool xent_layout(XentCtx *ctx, XentNodeId root, float available_width, float ava
 
 	xent_scratch_reset(ctx);
 
-	XentRootSnapshot const *snap               = find_root_snapshot(ctx, root);
-	uint32_t                direct_dirty_count = count_dirty_nodes(ctx, root);
-	XentLayoutPlanInputs    inputs
+	XentRootSnap const  *snap               = find_root_snapshot(ctx, root);
+	uint32_t             direct_dirty_count = count_dirty_nodes(ctx, root);
+	XentLayoutPlanInputs inputs
 	  = {root, available_width, available_height, snap ? snap->node_count : 0u, direct_dirty_count};
 	XentDirtyPlan      dirty_plan = {0};
 	XentLayoutStrategy strategy   = select_layout_strategy(ctx, &inputs, &dirty_plan);
@@ -382,9 +382,9 @@ bool xent_layout(XentCtx *ctx, XentNodeId root, float available_width, float ava
 	if (strategy == XENT_LAYOUT_STRATEGY_FULL) xent_layout_mirror(ctx, &root, 1u);
 	if (strategy == XENT_LAYOUT_STRATEGY_DIRTY) xent_layout_mirror(ctx, dirty_plan.roots, dirty_plan.root_count);
 
-	if (ctx->work_count > 0u) xent_batch_quantize_layout(ctx);
-	if (ctx->work_count > 0u) xent_dirty_clear_order(ctx);
-	else xent_compact_dirty_nodes(ctx);
+	if (ctx->work_count > 0u) xent_batch_quantizelayout(ctx);
+	if (ctx->work_count > 0u) xent_dirty_clearorder(ctx);
+	else xent_compact_dirtynodes(ctx);
 	store_root_snapshot(
 	  ctx, root, available_width, available_height, inputs.total_nodes, strategy == XENT_LAYOUT_STRATEGY_FULL
 	);

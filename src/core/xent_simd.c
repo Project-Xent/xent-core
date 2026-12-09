@@ -25,7 +25,7 @@ bool xent_simd_enabled(void) {
 #endif
 }
 
-float xent_simd_sum_f32(float const *values, uint32_t count) {
+float xent_simd_sumf32(float const *values, uint32_t count) {
 	if (!values || count == 0u) return 0.0f;
 #if XENT_ISPC_ENABLED
 	if (count < 256u) return scalar_sum_f32(values, count);
@@ -35,7 +35,7 @@ float xent_simd_sum_f32(float const *values, uint32_t count) {
 #endif
 }
 
-void xent_simd_fill_f32(float *values, uint32_t count, float value) {
+void xent_simd_fillf32(float *values, uint32_t count, float value) {
 	if (!values || count == 0u) return;
 	scalar_fill_f32(values, count, value);
 }

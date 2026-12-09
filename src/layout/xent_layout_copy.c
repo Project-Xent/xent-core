@@ -51,13 +51,13 @@ static void copy_flex_style(XentCtx *ctx, uint32_t di, uint32_t si) {
 }
 
 static bool copy_stack_style(XentCtx *ctx, uint32_t di, uint32_t si) {
-	XentStackComp const *src = xent_stack_comp_c(&ctx->nodes, si);
+	XentStackComp const *src = xent_stack_compc(&ctx->nodes, si);
 	if (!src) {
 		xent_pool_release(&ctx->nodes.stack_pool, sizeof(XentStackComp), &ctx->nodes.cold.stack [di]);
 		return true;
 	}
 	XentStackComp  from = *src;
-	XentStackComp *dst  = xent_stack_comp_ensure(&ctx->nodes, di);
+	XentStackComp *dst  = xent_stack_compensure(&ctx->nodes, di);
 	if (!dst) return false;
 	dst->axis     = from.axis;
 	dst->align    = from.align;
@@ -71,27 +71,27 @@ static void drop_grid_style(XentCtx *ctx, uint32_t di) {
 	XentGridComp *old
 	  = ( XentGridComp * ) xent_pool_get(&ctx->nodes.grid_pool, sizeof(*old), ctx->nodes.cold.grid [di]);
 	if (old) {
-		xent_grid_def_free(old->def);
+		xent_griddef_free(old->def);
 		old->def = NULL;
 	}
 	xent_pool_release(&ctx->nodes.grid_pool, sizeof(XentGridComp), &ctx->nodes.cold.grid [di]);
 }
 
 static bool copy_grid_style(XentCtx *ctx, uint32_t di, uint32_t si) {
-	XentGridComp const *src = xent_grid_comp_c(&ctx->nodes, si);
+	XentGridComp const *src = xent_grid_compc(&ctx->nodes, si);
 	if (!src) {
 		drop_grid_style(ctx, di);
 		return true;
 	}
 	XentGridComp from = *src;
-	XentGridDef *def  = xent_grid_def_copy(from.def);
+	XentGridDef *def  = xent_griddef_copy(from.def);
 	if (from.def && !def) return false;
-	XentGridComp *dst = xent_grid_comp_ensure(&ctx->nodes, di);
+	XentGridComp *dst = xent_grid_compensure(&ctx->nodes, di);
 	if (!dst) {
-		xent_grid_def_free(def);
+		xent_griddef_free(def);
 		return false;
 	}
-	xent_grid_def_free(dst->def);
+	xent_griddef_free(dst->def);
 	dst->def         = def;
 	dst->row         = from.row;
 	dst->column      = from.column;
@@ -101,12 +101,12 @@ static bool copy_grid_style(XentCtx *ctx, uint32_t di, uint32_t si) {
 }
 
 static bool copy_text_measure(XentCtx *ctx, XentNodeId dst, uint32_t di, uint32_t si) {
-	XentTextComp const *src = xent_text_comp_c(&ctx->nodes, si);
+	XentTextComp const *src = xent_text_compc(&ctx->nodes, si);
 	if (!src) return xent_settext(ctx, dst, NULL) && xent_setlang(ctx, dst, NULL);
 	XentTextComp from = *src;
 	if (!xent_settext(ctx, dst, from.content)) return false;
 	if (!xent_setlang(ctx, dst, from.lang)) return false;
-	XentTextComp *t = xent_text_comp_ensure(&ctx->nodes, di);
+	XentTextComp *t = xent_text_compensure(&ctx->nodes, di);
 	if (!t) return false;
 	t->font_size         = from.font_size;
 	t->font_weight       = from.font_weight;

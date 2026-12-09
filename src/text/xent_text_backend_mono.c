@@ -383,7 +383,7 @@ static bool shape_mono(
 	return ok;
 }
 
-bool xent_text_mono_init(XentCtx *ctx) {
+bool xent_textmono_init(XentCtx *ctx) {
 	if (!ctx) return false;
 
 	ctx->mono_state.glyph_width = ctx->config.mono_glyph_width;

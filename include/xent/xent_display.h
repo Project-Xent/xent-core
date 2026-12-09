@@ -21,7 +21,43 @@ typedef enum XentStrokeCap
 	XENT_STROKE_CAP_FLAT = 0,
 	XENT_STROKE_CAP_ROUND,
 	XENT_STROKE_CAP_SQUARE,
+	XENT_STROKE_CAP_TRIANGLE,
 } XentStrokeCap;
+
+typedef enum XentStrokeJoin
+{
+	XENT_STROKE_JOIN_MITER = 0,
+	XENT_STROKE_JOIN_BEVEL,
+	XENT_STROKE_JOIN_ROUND,
+} XentStrokeJoin;
+
+typedef enum XentFillRule
+{
+	XENT_FILL_EVENODD = 0,
+	XENT_FILL_NONZERO,
+} XentFillRule;
+
+typedef enum XentPathVerb
+{
+	XENT_PATH_MOVE = 1,
+	XENT_PATH_LINE,
+	XENT_PATH_QUAD,
+	XENT_PATH_CUBIC,
+	XENT_PATH_ARC,
+	XENT_PATH_CLOSE,
+} XentPathVerb;
+
+typedef struct XentStrokeStyle {
+	float          width;
+	float          miter_limit;
+	float          dash_offset;
+	XentStrokeCap  start_cap;
+	XentStrokeCap  end_cap;
+	XentStrokeCap  dash_cap;
+	XentStrokeJoin join;
+	float const   *dashes;
+	uint32_t       ndash;
+} XentStrokeStyle;
 
 typedef struct XentAffine2 {
 	float m00, m01, m02;
@@ -62,6 +98,12 @@ typedef enum XentDlOp
 	XENT_DL_FILLTRI,
 	XENT_DL_STROKERRECT_GRAD,
 	XENT_DL_FILLRECT_GRAD,
+	XENT_DL_FILLRRECT_XY,
+	XENT_DL_STROKERRECT_XY,
+	XENT_DL_FILLPATH,
+	XENT_DL_FILLPATH_GRAD,
+	XENT_DL_STROKEPATH,
+	XENT_DL_STROKEPATH_GRAD,
 } XentDlOp;
 
 #define XENT_DL_TEXT_WRAP       0x01u
@@ -107,6 +149,7 @@ typedef struct XentDlCmd {
 			XentColor color;
 			float     stroke_width;
 			float     radius;
+			float     radius_y;
 		} geom;
 
 		struct {
@@ -185,6 +228,23 @@ typedef struct XentDlCmd {
 			float     s0, s1;
 			XentColor c0, c1;
 		} linear;
+
+		struct {
+			uint32_t  path_idx;
+			uint32_t  dash_off;
+			uint32_t  ndash;
+			uint32_t  grad_off;
+			float     stroke_width;
+			float     miter_limit;
+			float     dash_offset;
+			uint8_t   fill_rule;
+			uint8_t   start_cap;
+			uint8_t   end_cap;
+			uint8_t   dash_cap;
+			uint8_t   join;
+			XentColor color;
+			XentColor color2;
+		} path;
 	} u;
 } XentDlCmd;
 
@@ -231,19 +291,51 @@ bool xent_dl_fillshape(XentDlBuilder *b, XentResourceId shape, XentRect bounds, 
 bool xent_dl_filltri(XentDlBuilder *b, float x0, float y0, float x1, float y1, float x2, float y2, XentColor color);
 bool xent_dl_strokerrectgrad(XentDlBuilder *b, XentRect rect, float radius, float width, XentLinearGrad const *grad);
 bool xent_dl_fillrectgrad(XentDlBuilder *b, XentRect rect, XentLinearGrad const *grad);
+bool xent_dl_fillrrectxy(XentDlBuilder *b, XentRect rect, float rx, float ry, XentColor color);
+bool xent_dl_strokerrectxy(XentDlBuilder *b, XentRect rect, float rx, float ry, XentColor color, float width);
+
+uint32_t xent_dl_pathbegin(XentDlBuilder *b);
+bool     xent_dl_pathmove(XentDlBuilder *b, float x, float y);
+bool     xent_dl_pathline(XentDlBuilder *b, float x, float y);
+bool     xent_dl_pathquad(XentDlBuilder *b, float cx, float cy, float x, float y);
+bool     xent_dl_pathcubic(XentDlBuilder *b, float c1x, float c1y, float c2x, float c2y, float x, float y);
+bool     xent_dl_patharc(
+  XentDlBuilder *b, float rx, float ry, float rot_deg, bool large_arc, bool sweep_cw, float x, float y
+);
+bool xent_dl_pathclose(XentDlBuilder *b);
+bool xent_dl_fillpath(XentDlBuilder *b, uint32_t path_idx, XentFillRule rule, XentColor color);
+bool xent_dl_fillpathgrad(XentDlBuilder *b, uint32_t path_idx, XentFillRule rule, XentLinearGrad const *grad);
+bool xent_dl_strokepath(XentDlBuilder *b, uint32_t path_idx, XentStrokeStyle const *stroke, XentColor color);
+bool xent_dl_strokepathgrad(
+  XentDlBuilder *b, uint32_t path_idx, XentStrokeStyle const *stroke, XentLinearGrad const *grad
+);
 
 /** Consumes `b`, including when a clip, transform, or opacity push is still open. */
 XENT_NODISCARD XentDl *xent_dl_end(XentDlBuilder *b);
+XENT_NODISCARD XentDl *xent_dl_clone(XentDl const *list);
 void                   xent_dl_free(XentDl *list);
+/** Returns required byte size when `out_buf` is NULL or `buf_cap` is smaller than needed. */
+size_t                 xent_dl_encode(XentDl const *list, void *out_buf, size_t buf_cap);
+/** Validates wire format and stack pairing; returns NULL on malformed input. */
+XENT_NODISCARD XentDl *xent_dl_decode(void const *data, size_t len);
 
 uint32_t               xent_dl_ncmd(XentDl const *list);
 XentDlCmd const       *xent_dl_cmd(XentDl const *list, uint32_t index);
+uint32_t               xent_dl_npath(XentDl const *list);
+bool                   xent_dl_pathdata(
+  XentDl const *list, uint32_t path_idx, uint8_t const **out_verbs, uint32_t *out_nverb, float const **out_floats,
+  uint32_t *out_nfloat
+);
+float const *xent_dl_floats(XentDl const *list, uint32_t offset, uint32_t count);
 /** Points into `list` until `xent_dl_free`. */
-char const            *xent_dl_text(XentDl const *list, uint32_t offset, uint32_t len);
+char const  *xent_dl_text(XentDl const *list, uint32_t offset, uint32_t len);
 /** Mirrors `list` inside [0, width]. Text, images and shapes move but keep their pixels; text gains `XENT_DL_TEXT_RTL`, and `XENT_DL_TEXT_MIRRORABLE` text gains `XENT_DL_TEXT_FLIP`, which draws its glyphs flipped about the bounds' centre. */
-void                   xent_dl_mirror(XentDl *list, float width);
+void         xent_dl_mirror(XentDl *list, float width);
 
 static_assert(sizeof(XentStrokeCap) == 4, "XentStrokeCap crosses the ABI as int32");
+static_assert(sizeof(XentStrokeJoin) == 4, "XentStrokeJoin crosses the ABI as int32");
+static_assert(sizeof(XentFillRule) == 4, "XentFillRule crosses the ABI as int32");
+static_assert(sizeof(XentPathVerb) == 4, "XentPathVerb crosses the ABI as int32");
 static_assert(sizeof(XentDlOp) == 4, "XentDlOp crosses the ABI as int32");
 static_assert(sizeof(XentImageFit) == 4, "XentImageFit crosses the ABI as int32");
 

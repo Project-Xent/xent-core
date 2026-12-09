@@ -9,6 +9,15 @@ if is_mode("release") then
     set_optimize("faster")
 end
 set_warnings("all")
+if is_plat("mingw") then
+    add_cflags("-Wno-unused-command-line-argument")
+    if os.getenv("XENT_SYSO") == "1" then
+        add_cflags("-fno-unwind-tables", "-fno-asynchronous-unwind-tables", { force = true })
+        if is_arch("arm64") then
+            add_cflags("-fno-jump-tables", "-Xclang", "-mcmodel=large", { force = true })
+        end
+    end
+end
 
 local unit_tests = {
     "test_yoga_generated",

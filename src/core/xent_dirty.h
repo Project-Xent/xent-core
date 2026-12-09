@@ -17,7 +17,7 @@ enum
 static bool inline xent_dirty_direct(uint32_t flags) { return (flags & XENT_DIRTY_LAYOUT) != 0u; }
 
 void xent_mark_dirty(XentCtx *ctx, XentNodeId node, uint32_t flags);
-void xent_dirty_clear_order(XentCtx *ctx);
-void xent_compact_dirty_nodes(XentCtx *ctx);
+void xent_dirty_clearorder(XentCtx *ctx);
+void xent_compact_dirtynodes(XentCtx *ctx);
 
 #endif

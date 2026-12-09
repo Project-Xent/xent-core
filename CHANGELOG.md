@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.4.3
+
+- added general vector path and elliptical rounded-rectangle primitives to the
+  display list (`xent_display.h`): `XentPathVerb` (`MOVE`, `LINE`, `QUAD`,
+  `CUBIC`, `ARC`, `CLOSE`), `XentFillRule` (`EVENODD`, `NONZERO`),
+  `XentStrokeJoin`, `XENT_STROKE_CAP_TRIANGLE`, `XentStrokeStyle` (caps, join,
+  `miter_limit` defaulting to `10.0f`, dash array and `dash_offset`),
+  `xent_dl_fillrrectxy` / `xent_dl_strokerrectxy`, path construction and
+  solid/linear-gradient fill and stroke commands (`xent_dl_pathbegin`,
+  `xent_dl_pathmove`, `xent_dl_pathline`, `xent_dl_pathquad`,
+  `xent_dl_pathcubic`, `xent_dl_patharc`, `xent_dl_pathclose`,
+  `xent_dl_fillpath`, `xent_dl_fillpathgrad`, `xent_dl_strokepath`,
+  `xent_dl_strokepathgrad`), `xent_dl_clone`, validated wire-format
+  serialization (`xent_dl_encode` / `xent_dl_decode`, checking opcodes, bounds,
+  and clip/transform/opacity stack pairing), path/float inspection
+  (`xent_dl_npath`, `xent_dl_pathdata`, `xent_dl_floats`), and RTL mirroring of
+  path coordinates and arc sweep direction in `xent_dl_mirror`;
+- fixed intrinsic height measurement on wrapping horizontal `FLEX` containers so
+  a constrained width uses the available main-axis extent instead of computing a
+  single-line height that overlapped following siblings;
+- normalized public and internal C symbol names across layout, core, and
+  display-list APIs and resolved all Clang 23 and MSVC compiler warnings.
+
+### Breaking changes
+
+| Change | Migration |
+| --- | --- |
+| `xent_get_focusable` / `xent_set_focusable` renamed to `xent_focusable` / `xent_setfocusable` | Update focusability queries and setters |
+| `xent_get_tabindex` / `xent_set_tabindex` renamed to `xent_tabindex` / `xent_settabindex` | Update tab-index queries and setters |
+| `xent_has_layout_dirty` renamed to `xent_layout_dirty` | Update callers |
+| `xent_layout_desired_size` renamed to `xent_desired_size` | Update callers |
+| `xent_mark_paint_dirty` / `xent_sem_drain_dirty` renamed to `xent_dirty_paint` / `xent_sem_drain` | Update callers |
+| `XentDlCmdKind`, `XentDlCmd`, and `XentStrokeCap` add vector path and xy-radius variants | Recompile `xent_display.h` consumers and zero-initialize `XentStrokeStyle` |
+
 ## 0.4.2
 
 - added per-node BCP-47 language inheritance (`xent_setlang`, `xent_lang`,

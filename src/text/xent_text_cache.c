@@ -320,20 +320,20 @@ static void text_cache_apply_storage(XentTextCache *cache, XentCacheStorage cons
 	cache->stats    = storage->stats;
 }
 
-bool xent_text_cache_init(XentTextCache *cache) {
+bool xent_textcache_init(XentTextCache *cache) {
 	if (!cache) return false;
 	memset(cache, 0, sizeof(*cache));
 	return true;
 }
 
-void xent_text_cache_destroy(XentTextCache *cache) {
+void xent_textcache_destroy(XentTextCache *cache) {
 	if (!cache) return;
 	if (cache->entries) cache_clear_entries(cache->entries, cache->capacity, &XENT_TEXT_CACHE_OPS);
 	free(cache->entries);
 	memset(cache, 0, sizeof(*cache));
 }
 
-bool xent_text_cache_lookup(XentTextCache *cache, XentTextCacheKey const *key, XentTextMetrics *out_metrics) {
+bool xent_textcache_lookup(XentTextCache *cache, XentTextCacheKey const *key, XentTextMetrics *out_metrics) {
 	if (!cache || !key || !key->text || !out_metrics) return false;
 
 	XentCacheStorage    storage = text_cache_storage(cache);
@@ -344,7 +344,7 @@ bool xent_text_cache_lookup(XentTextCache *cache, XentTextCacheKey const *key, X
 	return true;
 }
 
-void xent_text_cache_insert(XentTextCache *cache, XentTextCacheKey const *key, XentTextMetrics const *metrics) {
+void xent_textcache_insert(XentTextCache *cache, XentTextCacheKey const *key, XentTextMetrics const *metrics) {
 	if (!cache || !key || !key->text || !metrics) return;
 
 	XentCacheStorage    storage = text_cache_storage(cache);

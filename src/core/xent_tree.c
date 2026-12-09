@@ -29,7 +29,7 @@ static bool push_free_index(XentCtx *ctx, uint32_t index) {
 static void
 notify_lifecycle(XentCtx *ctx, XentNodeId node, XentNodeEventKind event, XentNodeId old_parent, XentNodeId new_parent) {
 	XentNodeEvent lifecycle = {node, old_parent, new_parent, event};
-	xent_notify_node_observers(ctx, &lifecycle);
+	xent_notify_nodeobservers(ctx, &lifecycle);
 }
 
 static void unlink_child(XentCtx *ctx, uint32_t parent, uint32_t child) {
@@ -58,7 +58,7 @@ static uint32_t alloc_slot(XentCtx *ctx, uint32_t *out_generation) {
 	if (ctx->nodes.count >= UINT32_MAX - 1u) return 0u;
 	uint32_t index   = ctx->nodes.count + 1u;
 	ctx->nodes.count = index;
-	if (!xent_ensure_node_capacity(ctx, index + 1u)) {
+	if (!xent_ensure_nodecapacity(ctx, index + 1u)) {
 		ctx->nodes.count--;
 		return 0u;
 	}
@@ -76,8 +76,8 @@ XentNodeId xent_node_create(XentCtx *ctx) {
 	uint32_t index = alloc_slot(ctx, &gen);
 	if (!index) return XENT_NODE_INVALID;
 
-	xent_release_node_cold_slots(&ctx->nodes, index);
-	xent_arena_reset_node(&ctx->nodes, index);
+	xent_release_nodecoldslots(&ctx->nodes, index);
+	xent_arena_resetnode(&ctx->nodes, index);
 	ctx->nodes.lifetime.generation [index] = gen;
 	ctx->nodes.lifetime.alive [index]      = 1u;
 	ctx->nodes.live_count++;
@@ -107,9 +107,9 @@ static void trim_tail_slots(XentCtx *ctx) {
 static void destroy_single_node(XentCtx *ctx, XentNodeId node, XentNodeId old_parent) {
 	uint32_t index = xent_node_index(node);
 
-	xent_release_node_cold_slots(&ctx->nodes, index);
-	xent_extmeasure_on_destroy(ctx, node);
-	xent_invalidate_root_snapshots(ctx, node);
+	xent_release_nodecoldslots(&ctx->nodes, index);
+	xent_extmeasure_ondestroy(ctx, node);
+	xent_invalidate_rootsnapshots(ctx, node);
 
 	uint32_t gen                      = ctx->nodes.lifetime.generation [index];
 	ctx->nodes.lifetime.alive [index] = 0u;
@@ -163,7 +163,7 @@ bool xent_node_destroy(XentCtx *ctx, XentNodeId node) {
 	destroy_subtree(ctx, node, parent);
 	if (ctx->nodes.capacity > 128u) {
 		trim_tail_slots(ctx);
-		xent_arena_maybe_shrink(ctx);
+		xent_arena_maybeshrink(ctx);
 	}
 	return true;
 }

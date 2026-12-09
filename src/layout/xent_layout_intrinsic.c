@@ -36,7 +36,7 @@ static float resolve_style_axis(float absolute, float fraction, float available)
 static XentIntrinsicInput
 make_intrinsic_input(XentCtx const *ctx, XentNodeId node, float available_w, float available_h) {
 	uint32_t            idx   = xent_node_index(node);
-	XentTextComp const *tc    = xent_text_comp_c(&ctx->nodes, idx);
+	XentTextComp const *tc    = xent_text_compc(&ctx->nodes, idx);
 	XentIntrinsicInput  input = {
 	  resolve_style_axis(ctx->nodes.layout.style_w [idx], ctx->nodes.layout.style_w_percent [idx], available_w),
 	  resolve_style_axis(ctx->nodes.layout.style_h [idx], ctx->nodes.layout.style_h_percent [idx], available_h),
@@ -63,7 +63,7 @@ static uint64_t hash_lang_tag(char const *lang) {
 }
 
 static bool has_intrinsic_cache(XentCtx const *ctx, XentNodeId node, XentIntrinsicInput const *input) {
-	XentTextComp const *tc = xent_text_comp_c(&ctx->nodes, xent_node_index(node));
+	XentTextComp const *tc = xent_text_compc(&ctx->nodes, xent_node_index(node));
 	if (!tc || tc->intrinsic_valid == 0u) return false;
 	XentDirection dir   = xent_resolved_dir(ctx, node);
 	uint64_t      lhash = hash_lang_tag(xent_resolved_lang(ctx, node));
@@ -77,7 +77,7 @@ static bool has_intrinsic_cache(XentCtx const *ctx, XentNodeId node, XentIntrins
 }
 
 static XentTextMetrics read_intrinsic_cache(XentCtx const *ctx, XentNodeId node) {
-	XentTextComp const *tc = xent_text_comp_c(&ctx->nodes, xent_node_index(node));
+	XentTextComp const *tc = xent_text_compc(&ctx->nodes, xent_node_index(node));
 	return (XentTextMetrics) {
 	  .width          = tc->intrinsic_w,
 	  .height         = tc->intrinsic_h,
@@ -90,7 +90,7 @@ static void
 write_intrinsic_cache(XentCtx *ctx, XentNodeId node, XentIntrinsicInput const *input, XentTextMetrics const *metrics) {
 	XentDirection dir   = xent_resolved_dir(ctx, node);
 	uint64_t      lhash = hash_lang_tag(xent_resolved_lang(ctx, node));
-	XentTextComp *tc    = xent_text_comp_ensure(&ctx->nodes, xent_node_index(node));
+	XentTextComp *tc    = xent_text_compensure(&ctx->nodes, xent_node_index(node));
 	if (!tc) return;
 	tc->intrinsic_valid             = 1u;
 	tc->intrinsic_constraint_w      = input->text_constraint;
@@ -125,7 +125,7 @@ measure_intrinsic_text(XentCtx *ctx, XentNodeId node, XentIntrinsicInput const *
 	}
 
 	uint32_t            index   = xent_node_index(node);
-	XentTextComp const *tc      = xent_text_comp_c(&ctx->nodes, index);
+	XentTextComp const *tc      = xent_text_compc(&ctx->nodes, index);
 	XentTextMeasureReq  request = {
 	  .text              = tc ? tc->content : NULL,
 	  .runs              = tc ? tc->runs : NULL,
@@ -151,7 +151,7 @@ static void
 apply_text_intrinsic_size(XentCtx *ctx, XentNodeId node, XentIntrinsicInput const *input, float *width, float *height) {
 	XentTextMetrics     metrics = {0};
 	uint32_t            idx     = xent_node_index(node);
-	XentTextComp const *tc      = xent_text_comp_c(&ctx->nodes, idx);
+	XentTextComp const *tc      = xent_text_compc(&ctx->nodes, idx);
 	char const         *content = tc ? tc->content : NULL;
 	if (!content || content [0] == '\0' || (!isnan(*width) && !isnan(*height))) return;
 
@@ -222,7 +222,7 @@ lookup_container_measure(XentCtx *ctx, uint32_t idx, XentMeasureCacheSlot const 
 
 static void
 store_container_measure(XentCtx *ctx, uint32_t idx, XentMeasureCacheSlot const *key, float out_w, float out_h) {
-	XentMeasureCache *cache = xent_measure_cache_ensure(&ctx->nodes, idx);
+	XentMeasureCache *cache = xent_measure_cacheensure(&ctx->nodes, idx);
 	if (!cache) return;
 	uint8_t slot = cache->count < XENT_MEASURE_CACHE_SLOTS ? cache->count++ : cache->next_evict;
 	if (cache->count == XENT_MEASURE_CACHE_SLOTS)
@@ -267,11 +267,11 @@ static void compute_intrinsic_size_ex(
 	float height = input.height;
 
 	if (ctx->external_measure_cap > 0u)
-		( void ) xent_resolve_external_measure(ctx, node, available_w, available_h, &width, &height);
+		( void ) xent_resolve_externalmeasure(ctx, node, available_w, available_h, &width, &height);
 
 	if (ctx->nodes.cold.text [idx] != 0u) apply_text_intrinsic_size(ctx, node, &input, &width, &height);
 	apply_aspect_ratio(ctx, node, &width, &height);
-	xent_flex_wrap_content(ctx, node, available_w, available_h, &width, &height);
+	xent_flex_wrapcontent(ctx, node, available_w, available_h, &width, &height);
 	resolve_auto_size(available_w, available_h, &width, &height);
 	apply_size_constraints(ctx, node, &width, &height);
 
@@ -280,18 +280,18 @@ static void compute_intrinsic_size_ex(
 	if (can_cache) store_container_measure(ctx, idx, &key, width, height);
 }
 
-void xent_compute_intrinsic_size(
+void xent_compute_intrinsicsize(
   XentCtx *ctx, XentNodeId node, float available_w, float available_h, float *out_w, float *out_h
 ) {
 	compute_intrinsic_size_ex(ctx, node, available_w, available_h, NAN, NAN, out_w, out_h);
 }
 
-bool xent_layout_desired_size(XentCtx *ctx, XentNodeId node, XentSize available, XentSize *out_size) {
+bool xent_desired_size(XentCtx *ctx, XentNodeId node, XentSize available, XentSize *out_size) {
 	if (!out_size || !xent_node_valid(ctx, node)) return false;
 	*out_size = (XentSize) {0};
 	if (xent_collapsed(ctx, node)) return true;
 	XentScratchMark mark = xent_scratch_mark(ctx);
-	xent_compute_intrinsic_size(ctx, node, available.w, available.h, &out_size->w, &out_size->h);
+	xent_compute_intrinsicsize(ctx, node, available.w, available.h, &out_size->w, &out_size->h);
 	xent_scratch_rewind(ctx, mark);
 	return true;
 }
@@ -313,7 +313,7 @@ static float measure_cross_mode(XentCtx *ctx, XentNodeId node, bool row, float u
 	return cross;
 }
 
-float xent_compute_hypothetical_cross(XentCtx *ctx, XentNodeId node, bool row, float used_main, float available_cross) {
+float xent_compute_hypotheticalcross(XentCtx *ctx, XentNodeId node, bool row, float used_main, float available_cross) {
 	uint32_t idx     = xent_node_index(node);
 	float    percent = row ? ctx->nodes.layout.style_h_percent [idx] : ctx->nodes.layout.style_w_percent [idx];
 	if (isfinite(percent)) return measure_hypothetical_cross(ctx, node, row, used_main, available_cross);
@@ -332,19 +332,19 @@ static float decide_axis(float available, bool definite, float intrinsic, float 
 	return size < 0.0f ? 0.0f : size;
 }
 
-void xent_decide_node_box(
+void xent_decide_nodebox(
   XentCtx *ctx, XentNodeId node, float available_w, float available_h, bool definite_w, bool definite_h, float *out_w,
   float *out_h
 ) {
 	if (!definite_w && !definite_h) {
-		xent_compute_intrinsic_size(ctx, node, available_w, available_h, out_w, out_h);
+		xent_compute_intrinsicsize(ctx, node, available_w, available_h, out_w, out_h);
 		return;
 	}
 
 	float intrinsic_w = available_w;
 	float intrinsic_h = available_h;
 	if (!definite_w || !definite_h)
-		xent_compute_intrinsic_size(ctx, node, available_w, available_h, &intrinsic_w, &intrinsic_h);
+		xent_compute_intrinsicsize(ctx, node, available_w, available_h, &intrinsic_w, &intrinsic_h);
 
 	uint32_t idx = xent_node_index(node);
 	*out_w

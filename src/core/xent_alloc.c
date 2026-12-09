@@ -22,11 +22,11 @@ static bool             alloc_should_fail(XentAllocSite site) {
 	return true;
 }
 
-void xent_alloc_fail_after(XentAllocSite site, uint32_t successful_allocations) {
+void xent_alloc_failafter(XentAllocSite site, uint32_t successful_allocations) {
 	xent_alloc_failure = (XentAllocFailure) {site, successful_allocations, true};
 }
 
-void xent_test_alloc_reset(void) { xent_alloc_failure = (XentAllocFailure) {0}; }
+void xent_test_allocreset(void) { xent_alloc_failure = (XentAllocFailure) {0}; }
 #else
 static bool alloc_should_fail(XentAllocSite site) {
 	( void ) site;

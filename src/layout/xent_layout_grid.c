@@ -74,7 +74,7 @@ static void grid_commit_container(XentLayoutRequest const *request, GridLayoutFr
 	XentNodeId node   = request->node;
 	float      width  = 0.0f;
 	float      height = 0.0f;
-	xent_decide_node_box(
+	xent_decide_nodebox(
 	  ctx, node, request->available_w, request->available_h, request->definite_w, request->definite_h, &width, &height
 	);
 
@@ -84,7 +84,7 @@ static void grid_commit_container(XentLayoutRequest const *request, GridLayoutFr
 	  = request->origin_x + ctx->nodes.layout.abs_pos_x [xent_node_index(node)];
 	ctx->nodes.layout.abs_y [xent_node_index(node)]
 	  = request->origin_y + ctx->nodes.layout.abs_pos_y [xent_node_index(node)];
-	xent_quantize_node_layout(ctx, node);
+	xent_quantize_nodelayout(ctx, node);
 
 	width       = ctx->nodes.layout.decided_w [xent_node_index(node)];
 	height      = ctx->nodes.layout.decided_h [xent_node_index(node)];
@@ -105,7 +105,7 @@ static void grid_layout_fallback_children(XentCtx *ctx, GridLayoutFrame const *f
 	for (XentNodeId child = ctx->nodes.topology.first_child [xent_node_index(frame->node)]; child != XENT_NODE_INVALID;
 	  child               = ctx->nodes.topology.next_sibling [xent_node_index(child)])
 	{
-		xent_layout_dispatch_node(&(XentLayoutRequest) {
+		xent_layout_dispatchnode(&(XentLayoutRequest) {
 		  ctx, child, frame->content_w, frame->content_h, frame->content_x, frame->content_y});
 	}
 }
@@ -146,7 +146,7 @@ static bool grid_init_tracks(XentCtx *ctx, GridTrackSet *tracks, GridTrackInit i
 
 static GridAxisPlacement
 grid_axis_placement(XentCtx const *ctx, XentNodeId child, GridAxis axis, uint32_t track_count) {
-	XentGridComp const *g     = xent_grid_comp_c(&ctx->nodes, xent_node_index(child));
+	XentGridComp const *g     = xent_grid_compc(&ctx->nodes, xent_node_index(child));
 	uint16_t            index = g ? (axis == GRID_AXIS_COLUMNS ? g->column : g->row) : 0u;
 	uint16_t            span  = g ? (axis == GRID_AXIS_COLUMNS ? g->column_span : g->row_span) : 1u;
 	index                     = clamp_track(index, track_count);
@@ -157,7 +157,7 @@ grid_axis_placement(XentCtx const *ctx, XentNodeId child, GridAxis axis, uint32_
 static float grid_child_axis_need(XentCtx *ctx, XentNodeId child, GridAxis axis, float available) {
 	float intrinsic_w = 0.0f;
 	float intrinsic_h = 0.0f;
-	xent_compute_intrinsic_size(ctx, child, available, available, &intrinsic_w, &intrinsic_h);
+	xent_compute_intrinsicsize(ctx, child, available, available, &intrinsic_w, &intrinsic_h);
 	if (axis == GRID_AXIS_COLUMNS)
 		return intrinsic_w
 		     + ctx->nodes.layout.margin_l [xent_node_index(child)]
@@ -290,7 +290,7 @@ static void grid_layout_child(XentCtx *ctx, XentNodeId child, GridTrackSet const
 	float              child_h   = grid_content_extent(placement.cell_h, placement.margin_t, placement.margin_b);
 	float              child_x   = placement.cell_x + placement.margin_l;
 	float              child_y   = placement.cell_y + placement.margin_t;
-	xent_layout_dispatch_node(&(XentLayoutRequest) {ctx, child, child_w, child_h, child_x, child_y, true, true});
+	xent_layout_dispatchnode(&(XentLayoutRequest) {ctx, child, child_w, child_h, child_x, child_y, true, true});
 }
 
 static void grid_layout_children(
@@ -303,7 +303,7 @@ static void grid_layout_children(
 	}
 }
 
-void xent_layout_node_grid(XentLayoutRequest const *request) {
+void xent_layout_nodegrid(XentLayoutRequest const *request) {
 	XentCtx   *ctx                  = request->ctx;
 	XentNodeId node                 = request->node;
 	double     start                = xent_now_ms();
@@ -313,7 +313,7 @@ void xent_layout_node_grid(XentLayoutRequest const *request) {
 	XentScratchMark mark            = xent_scratch_mark(ctx);
 	grid_commit_container(request, &frame);
 
-	XentGridComp const *grid_comp = xent_grid_comp_c(&ctx->nodes, xent_node_index(node));
+	XentGridComp const *grid_comp = xent_grid_compc(&ctx->nodes, xent_node_index(node));
 	XentGridDef const  *def       = grid_comp ? grid_comp->def : NULL;
 	if (!def) {
 		double children_start = xent_now_ms();

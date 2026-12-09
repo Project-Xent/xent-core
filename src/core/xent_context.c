@@ -25,7 +25,7 @@ static void apply_config_defaults(XentCtx *ctx, XentCfg const *config) {
 
 static void reset_last_layout(XentCtx *ctx) {
 	for (uint32_t i = 0u; i < XENT_ROOT_SNAPSHOT_SLOTS; ++i) {
-		ctx->root_snapshots [i] = (XentRootSnapshot) {
+		ctx->root_snapshots [i] = (XentRootSnap) {
 		  .root        = XENT_NODE_INVALID,
 		  .available_w = NAN,
 		  .available_h = NAN,
@@ -39,9 +39,9 @@ static void reset_last_layout(XentCtx *ctx) {
 static bool init_context_storage(XentCtx *ctx) {
 	uint32_t capacity = ctx->config.initial_capacity;
 	if (capacity >= UINT32_MAX - 1u) return false;
-	if (capacity > 0u && !xent_ensure_node_capacity(ctx, capacity + 1u)) return false;
-	if (!xent_text_cache_init(&ctx->text_cache)) return false;
-	return xent_text_mono_init(ctx);
+	if (capacity > 0u && !xent_ensure_nodecapacity(ctx, capacity + 1u)) return false;
+	if (!xent_textcache_init(&ctx->text_cache)) return false;
+	return xent_textmono_init(ctx);
 }
 
 XentCtx *xent_ctx_create(XentCfg const *config) {
@@ -63,7 +63,7 @@ XentCtx *xent_ctx_create(XentCfg const *config) {
 bool xent_node_reserve(XentCtx *ctx, uint32_t capacity) {
 	if (!ctx) return false;
 	if (capacity >= UINT32_MAX - 1u) return false;
-	return xent_ensure_node_capacity(ctx, capacity + 1u);
+	return xent_ensure_nodecapacity(ctx, capacity + 1u);
 }
 
 static void free_cold_resources(XentCtx *ctx) {
@@ -89,7 +89,7 @@ static void free_cold_resources(XentCtx *ctx) {
 	for (uint32_t s = 1u; s <= n->grid_pool.count; ++s) {
 		XentGridComp *g = ( XentGridComp * ) xent_pool_get(&n->grid_pool, sizeof(*g), s);
 		if (!g || !g->active) continue;
-		xent_grid_def_free(g->def);
+		xent_griddef_free(g->def);
 		g->def = NULL;
 	}
 }
@@ -100,7 +100,7 @@ void xent_ctx_destroy(XentCtx *ctx) {
 
 	xent_extmeasure_clear(ctx);
 	free_cold_resources(ctx);
-	xent_text_cache_destroy(&ctx->text_cache);
+	xent_textcache_destroy(&ctx->text_cache);
 	xent_arena_free(&ctx->nodes);
 
 	free(ctx->free_indices);

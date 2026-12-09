@@ -111,20 +111,18 @@ static void stack_begin_layout(XentLayoutRequest const *request, StackLayoutFram
 	float      origin_y    = request->origin_y;
 	float      width       = 0.0f;
 	float      height      = 0.0f;
-	xent_decide_node_box(
-	  ctx, node, available_w, available_h, request->definite_w, request->definite_h, &width, &height
-	);
+	xent_decide_nodebox(ctx, node, available_w, available_h, request->definite_w, request->definite_h, &width, &height);
 
 	ctx->nodes.layout.decided_w [xent_node_index(node)] = width;
 	ctx->nodes.layout.decided_h [xent_node_index(node)] = height;
 	ctx->nodes.layout.abs_x [xent_node_index(node)] = origin_x + ctx->nodes.layout.abs_pos_x [xent_node_index(node)];
 	ctx->nodes.layout.abs_y [xent_node_index(node)] = origin_y + ctx->nodes.layout.abs_pos_y [xent_node_index(node)];
-	xent_quantize_node_layout(ctx, node);
+	xent_quantize_nodelayout(ctx, node);
 
 	width                           = ctx->nodes.layout.decided_w [xent_node_index(node)];
 	height                          = ctx->nodes.layout.decided_h [xent_node_index(node)];
 	frame->node                     = node;
-	XentStackComp const *stack_comp = xent_stack_comp_c(&ctx->nodes, xent_node_index(node));
+	XentStackComp const *stack_comp = xent_stack_compc(&ctx->nodes, xent_node_index(node));
 	uint8_t              axis       = stack_comp ? stack_comp->axis : ( uint8_t ) XENT_AXIS_HORIZONTAL;
 	uint8_t              align      = stack_comp ? stack_comp->align : ( uint8_t ) XENT_STACK_ALIGN_START;
 	frame->horizontal               = axis == ( uint8_t ) XENT_AXIS_HORIZONTAL;
@@ -155,9 +153,9 @@ static bool stack_alloc_buffers(XentCtx *ctx, uint32_t child_count, StackBuffers
 	size_t align_main     = _Alignof(float);
 	size_t total_bytes    = children_bytes + order_bytes + main_bytes;
 #if XENT_ISPC_ENABLED
-	size_t mask_offset   = xent_align_up_size(total_bytes, 1u);
-	size_t weight_offset = xent_align_up_size(mask_offset + child_count, align_main);
-	size_t index_offset  = xent_align_up_size(weight_offset + main_bytes, align_order);
+	size_t mask_offset   = xent_align_upsize(total_bytes, 1u);
+	size_t weight_offset = xent_align_upsize(mask_offset + child_count, align_main);
+	size_t index_offset  = xent_align_upsize(weight_offset + main_bytes, align_order);
 	total_bytes          = index_offset + order_bytes;
 #endif
 	uint8_t *block = ( uint8_t * ) xent_scratch_alloc(ctx, total_bytes, _Alignof(StackChildData));
@@ -243,7 +241,7 @@ static void stack_resolve_child_sizes(XentCtx *ctx, StackLayoutFrame const *fram
 	  = !fixed_main || (frame->baseline_align && isnan(ctx->nodes.layout.style_h [xent_node_index(data->node_id)]));
 
 	if (need_intrinsic)
-		xent_compute_intrinsic_size(ctx, data->node_id, frame->content_w, frame->content_h, &intrinsic_w, &intrinsic_h);
+		xent_compute_intrinsicsize(ctx, data->node_id, frame->content_w, frame->content_h, &intrinsic_w, &intrinsic_h);
 	if (!fixed_main) data->preferred_main = frame->horizontal ? intrinsic_w : intrinsic_h;
 	data->fixed_main = fixed_main;
 	if (!stack_cross_style(ctx, frame, data->node_id, &data->preferred_cross) && need_intrinsic)
@@ -253,7 +251,7 @@ static void stack_resolve_child_sizes(XentCtx *ctx, StackLayoutFrame const *fram
 static StackChildData stack_describe_child(XentCtx *ctx, StackLayoutFrame const *frame, XentNodeId child) {
 	StackChildData data    = {0};
 	data.node_id           = child;
-	XentStackComp const *s = xent_stack_comp_c(&ctx->nodes, xent_node_index(child));
+	XentStackComp const *s = xent_stack_compc(&ctx->nodes, xent_node_index(child));
 	data.spacer            = s ? s->spacer != 0u : false;
 	data.priority          = s ? s->priority : 0.0f;
 	stack_apply_child_margins(ctx, frame, &data);
@@ -436,11 +434,11 @@ stack_reduce_priority_group(XentCtx *ctx, StackBuffers const *buffers, StackPrio
 static void
 stack_shrink_sizes(XentCtx *ctx, StackBuffers const *buffers, StackCollectStats const *stats, float deficit) {
 	float reducible_total = 0.0f;
-	if (ctx->config.enable_simd) reducible_total = xent_simd_sum_f32(buffers->main_sizes, stats->count);
+	if (ctx->config.enable_simd) reducible_total = xent_simd_sumf32(buffers->main_sizes, stats->count);
 	else
 		for (uint32_t i = 0u; i < stats->count; ++i) reducible_total += buffers->main_sizes [i];
 	if (deficit >= reducible_total) {
-		xent_simd_fill_f32(buffers->main_sizes, stats->count, 0.0f);
+		xent_simd_fillf32(buffers->main_sizes, stats->count, 0.0f);
 		return;
 	}
 
@@ -563,7 +561,7 @@ stack_layout_children(XentCtx *ctx, StackLayoutFrame const *frame, StackBuffers 
 		float          child_main    = buffers->main_sizes [i];
 		StackChildRect rect
 		  = stack_child_rect(&(StackChildRectRequest) {ctx, frame, child, baseline, child_main, cursor});
-		xent_layout_dispatch_node(&(XentLayoutRequest) {
+		xent_layout_dispatchnode(&(XentLayoutRequest) {
 		  ctx, child->node_id, rect.w, rect.h, rect.x, rect.y, true, true});
 
 		cursor += child_main + child->margin_trail;
@@ -571,7 +569,7 @@ stack_layout_children(XentCtx *ctx, StackLayoutFrame const *frame, StackBuffers 
 	}
 }
 
-void xent_layout_node_swiftstack(XentLayoutRequest const *request) {
+void xent_layout_nodeswiftstack(XentLayoutRequest const *request) {
 	XentCtx   *ctx                        = request->ctx;
 	XentNodeId node                       = request->node;
 	double     swiftstack_start_ms        = xent_now_ms();
@@ -588,7 +586,7 @@ void xent_layout_node_swiftstack(XentLayoutRequest const *request) {
 		if (stack_alloc_buffers(ctx, child_count, &buffers)) {
 			double            collect_start_ms = xent_now_ms();
 			StackCollectStats stats            = stack_collect_children(ctx, &frame, &buffers, child_count);
-			xent_layout_zero_collapsed(ctx, node, frame.content_x, frame.content_y);
+			xent_layout_zerocollapsed(ctx, node, frame.content_x, frame.content_y);
 			ctx->profile.swiftstack_collect_ms += (xent_now_ms() - collect_start_ms);
 			stack_distribute_main_sizes(ctx, &frame, &buffers, &stats);
 			stack_layout_children(ctx, &frame, &buffers, stats.count);

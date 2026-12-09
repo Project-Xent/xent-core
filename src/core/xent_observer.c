@@ -62,7 +62,7 @@ bool xent_node_delobs(XentCtx *ctx, XentObsId observer) {
 	return false;
 }
 
-void xent_notify_node_observers(XentCtx *ctx, XentNodeEvent const *lifecycle) {
+void xent_notify_nodeobservers(XentCtx *ctx, XentNodeEvent const *lifecycle) {
 	if (!ctx || !lifecycle) return;
 
 	uint32_t count = ctx->node_observer_count;

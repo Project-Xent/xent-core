@@ -4,7 +4,7 @@
   #include "xent_ispc_kernels_ispc.h"
 #endif
 
-void xent_quantize_node_layout(XentCtx *ctx, XentNodeId node) {
+void xent_quantize_nodelayout(XentCtx *ctx, XentNodeId node) {
 	if (!xent_node_valid(ctx, node)) return;
 	if (!ctx->config.enable_pixel_rounding) return;
 	float scale = ctx->config.point_scale_factor;
@@ -25,7 +25,7 @@ void xent_quantize_node_layout(XentCtx *ctx, XentNodeId node) {
 static void batch_quantize_scalar(XentCtx *ctx, uint32_t count) {
 	for (uint32_t i = 0u; i < count; ++i) {
 		XentNodeId n = ctx->work_order [i];
-		if (xent_node_valid(ctx, n)) xent_quantize_node_layout(ctx, n);
+		if (xent_node_valid(ctx, n)) xent_quantize_nodelayout(ctx, n);
 	}
 }
 
@@ -80,7 +80,7 @@ static bool batch_quantize_ispc(XentCtx *ctx, uint32_t count, float scale) {
 }
 #endif
 
-void xent_batch_quantize_layout(XentCtx *ctx) {
+void xent_batch_quantizelayout(XentCtx *ctx) {
 	if (!ctx || !ctx->config.enable_pixel_rounding) return;
 	float scale = ctx->config.point_scale_factor;
 	if (!(scale > 0.0f) || !isfinite(scale)) return;
@@ -113,7 +113,7 @@ static void invalidate_all_layout(XentCtx *ctx) {
 		XentMeasureCache *m = ( XentMeasureCache * ) xent_pool_get(&ctx->nodes.measure_pool, sizeof(*m), s);
 		if (m && m->active) m->count = 0u;
 	}
-	xent_invalidate_root_snapshots(ctx, XENT_NODE_INVALID);
+	xent_invalidate_rootsnapshots(ctx, XENT_NODE_INVALID);
 }
 
 bool xent_setscale(XentCtx *ctx, float point_scale_factor) {

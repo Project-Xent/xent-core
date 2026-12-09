@@ -59,7 +59,7 @@ bool xent_node_clearmeasure(XentCtx *ctx, XentNodeId node) {
 
 bool xent_node_hasmeasure(XentCtx const *ctx, XentNodeId node) { return measure_owned(ctx, node) != NULL; }
 
-void xent_extmeasure_on_destroy(XentCtx *ctx, XentNodeId node) {
+void xent_extmeasure_ondestroy(XentCtx *ctx, XentNodeId node) {
 	XentExternalMeasureSlot *slot = measure_owned(ctx, node);
 	if (!slot) return;
 	slot->owner    = XENT_NODE_INVALID;
@@ -89,7 +89,7 @@ static void apply_measured_axes(float *width, float *height, XentSize size) {
 	if (isnan(*height)) *height = size.h;
 }
 
-bool xent_resolve_external_measure(
+bool xent_resolve_externalmeasure(
   XentCtx *ctx, XentNodeId node, float available_w, float available_h, float *width, float *height
 ) {
 	if (!width || !height) return false;

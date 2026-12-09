@@ -61,9 +61,9 @@ XentNodeId    xent_node_prev(XentCtx const *ctx, XentNodeId node);
 uint32_t      xent_node_nchild(XentCtx const *ctx, XentNodeId node);
 XentProtocol  xent_node_proto(XentCtx const *ctx, XentNodeId node);
 uint32_t      xent_node_dirty(XentCtx const *ctx, XentNodeId node);
-void          xent_mark_paint_dirty(XentCtx *ctx, XentNodeId node);
+void          xent_dirty_paint(XentCtx *ctx, XentNodeId node);
 void          xent_clear_dirty(XentCtx *ctx, XentNodeId node, uint32_t mask);
-uint32_t      xent_sem_drain_dirty(XentCtx *ctx, XentNodeId *out_nodes, uint32_t max_count);
+uint32_t      xent_sem_drain(XentCtx *ctx, XentNodeId *out_nodes, uint32_t max_count);
 XentSemRole   xent_sem_role(XentCtx const *ctx, XentNodeId node);
 /** Borrowed until the next `xent_sem_setlabel` on this node, or until the node is destroyed. */
 char const   *xent_sem_label(XentCtx const *ctx, XentNodeId node);
@@ -76,9 +76,9 @@ void          xent_profile_reset(XentCtx *ctx);
 XentProfStats xent_profile_get(XentCtx const *ctx);
 void          xent_profile_dump(XentCtx const *ctx, FILE *out);
 
-bool          xent_set_focusable(XentCtx *ctx, XentNodeId node, bool focusable);
-bool          xent_get_focusable(XentCtx const *ctx, XentNodeId node);
-bool          xent_set_tabindex(XentCtx *ctx, XentNodeId node, int32_t tab_index);
-int32_t       xent_get_tabindex(XentCtx const *ctx, XentNodeId node);
+bool          xent_setfocusable(XentCtx *ctx, XentNodeId node, bool focusable);
+bool          xent_focusable(XentCtx const *ctx, XentNodeId node);
+bool          xent_settabindex(XentCtx *ctx, XentNodeId node, int32_t tab_index);
+int32_t       xent_tabindex(XentCtx const *ctx, XentNodeId node);
 
 #endif

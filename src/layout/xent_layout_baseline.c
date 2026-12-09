@@ -1,7 +1,7 @@
 #include "../xent_internal.h"
 
 static bool node_has_text(XentCtx const *ctx, uint32_t index) {
-	XentTextComp const *t = xent_text_comp_c(&ctx->nodes, index);
+	XentTextComp const *t = xent_text_compc(&ctx->nodes, index);
 	return t && t->content && t->content [0] != '\0';
 }
 
@@ -99,7 +99,7 @@ static float flex_column_baseline(XentCtx *ctx, XentNodeId node, float fallback)
 }
 
 static bool measured_text_baseline(XentCtx const *ctx, uint32_t index, float *out_baseline) {
-	XentTextComp const *t = xent_text_comp_c(&ctx->nodes, index);
+	XentTextComp const *t = xent_text_compc(&ctx->nodes, index);
 	if (!t || !t->intrinsic_valid) return false;
 	float baseline = t->intrinsic_baseline;
 	if (!(baseline > 0.0f)) return false;

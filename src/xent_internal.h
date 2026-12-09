@@ -266,13 +266,13 @@ typedef struct XentNodeStore {
 	XentColdPool          measure_pool;
 } XentNodeStore;
 
-typedef struct XentRootSnapshot {
+typedef struct XentRootSnap {
 	XentNodeId root;
 	float      available_w;
 	float      available_h;
 	uint32_t   node_count;
 	uint64_t   stamp;
-} XentRootSnapshot;
+} XentRootSnap;
 
 typedef struct XentMonoBackendState {
 	float glyph_width;
@@ -311,7 +311,7 @@ struct XentCtx {
 	uint8_t                        *style_key_buf;
 	uint32_t                        style_key_cap;
 
-	XentRootSnapshot                root_snapshots [XENT_ROOT_SNAPSHOT_SLOTS];
+	XentRootSnap                    root_snapshots [XENT_ROOT_SNAPSHOT_SLOTS];
 	uint64_t                        root_snapshot_clock;
 	XentNodeId                      last_layout_root;
 	uint8_t                         last_layout_strategy;
@@ -338,26 +338,26 @@ struct XentCtx {
 };
 
 char                     *xent_strdup(XentAllocSite site, char const *s);
-bool                      xent_ensure_node_capacity(XentCtx *ctx, uint32_t needed);
-void                      xent_arena_reset_node(XentNodeStore *nodes, uint32_t i);
+bool                      xent_ensure_nodecapacity(XentCtx *ctx, uint32_t needed);
+void                      xent_arena_resetnode(XentNodeStore *nodes, uint32_t i);
 void                      xent_arena_free(XentNodeStore *nodes);
-void                      xent_arena_maybe_shrink(XentCtx *ctx);
+void                      xent_arena_maybeshrink(XentCtx *ctx);
 uint32_t                  xent_live_index(XentCtx const *ctx, XentNodeId node);
-void                      xent_notify_node_observers(XentCtx *ctx, XentNodeEvent const *lifecycle);
+void                      xent_notify_nodeobservers(XentCtx *ctx, XentNodeEvent const *lifecycle);
 
 void                     *xent_pool_ensure(XentColdPool *pool, size_t elem_size, uint32_t *slot_ref);
 void                      xent_pool_release(XentColdPool *pool, size_t elem_size, uint32_t *slot_ref);
 void                      xent_pool_destroy(XentColdPool *pool);
 
-XentTextComp             *xent_text_comp_ensure(XentNodeStore *nodes, uint32_t index);
-XentSemComp              *xent_sem_comp_ensure(XentNodeStore *nodes, uint32_t index);
-XentGridComp             *xent_grid_comp_ensure(XentNodeStore *nodes, uint32_t index);
-XentStackComp            *xent_stack_comp_ensure(XentNodeStore *nodes, uint32_t index);
-XentFocusComp            *xent_focus_comp_ensure(XentNodeStore *nodes, uint32_t index);
-XentMeasureCache         *xent_measure_cache_ensure(XentNodeStore *nodes, uint32_t index);
-void                      xent_release_node_cold_slots(XentNodeStore *nodes, uint32_t index);
+XentTextComp             *xent_text_compensure(XentNodeStore *nodes, uint32_t index);
+XentSemComp              *xent_sem_compensure(XentNodeStore *nodes, uint32_t index);
+XentGridComp             *xent_grid_compensure(XentNodeStore *nodes, uint32_t index);
+XentStackComp            *xent_stack_compensure(XentNodeStore *nodes, uint32_t index);
+XentFocusComp            *xent_focus_compensure(XentNodeStore *nodes, uint32_t index);
+XentMeasureCache         *xent_measure_cacheensure(XentNodeStore *nodes, uint32_t index);
+void                      xent_release_nodecoldslots(XentNodeStore *nodes, uint32_t index);
 
-static void const inline *xent_pool_get_c(XentColdPool const *pool, size_t elem_size, uint32_t slot) {
+static void const inline *xent_pool_c(XentColdPool const *pool, size_t elem_size, uint32_t slot) {
 	if (!slot || slot > pool->count) return NULL;
 	return pool->data + (( size_t ) (slot - 1u) * elem_size);
 }
@@ -367,34 +367,28 @@ static void inline *xent_pool_get(XentColdPool *pool, size_t elem_size, uint32_t
 	return pool->data + (( size_t ) (slot - 1u) * elem_size);
 }
 
-static XentTextComp const inline *xent_text_comp_c(XentNodeStore const *nodes, uint32_t index) {
-	return ( XentTextComp const * ) xent_pool_get_c(&nodes->text_pool, sizeof(XentTextComp), nodes->cold.text [index]);
+static XentTextComp const inline *xent_text_compc(XentNodeStore const *nodes, uint32_t index) {
+	return ( XentTextComp const * ) xent_pool_c(&nodes->text_pool, sizeof(XentTextComp), nodes->cold.text [index]);
 }
 
 static XentTextComp inline *xent_text_comp(XentNodeStore *nodes, uint32_t index) {
 	return ( XentTextComp * ) xent_pool_get(&nodes->text_pool, sizeof(XentTextComp), nodes->cold.text [index]);
 }
 
-static XentSemComp const inline *xent_sem_comp_c(XentNodeStore const *nodes, uint32_t index) {
-	return ( XentSemComp const * ) xent_pool_get_c(
-	  &nodes->sem_pool, sizeof(XentSemComp), nodes->cold.semantics [index]
-	);
+static XentSemComp const inline *xent_sem_compc(XentNodeStore const *nodes, uint32_t index) {
+	return ( XentSemComp const * ) xent_pool_c(&nodes->sem_pool, sizeof(XentSemComp), nodes->cold.semantics [index]);
 }
 
-static XentGridComp const inline *xent_grid_comp_c(XentNodeStore const *nodes, uint32_t index) {
-	return ( XentGridComp const * ) xent_pool_get_c(&nodes->grid_pool, sizeof(XentGridComp), nodes->cold.grid [index]);
+static XentGridComp const inline *xent_grid_compc(XentNodeStore const *nodes, uint32_t index) {
+	return ( XentGridComp const * ) xent_pool_c(&nodes->grid_pool, sizeof(XentGridComp), nodes->cold.grid [index]);
 }
 
-static XentStackComp const inline *xent_stack_comp_c(XentNodeStore const *nodes, uint32_t index) {
-	return ( XentStackComp const * ) xent_pool_get_c(
-	  &nodes->stack_pool, sizeof(XentStackComp), nodes->cold.stack [index]
-	);
+static XentStackComp const inline *xent_stack_compc(XentNodeStore const *nodes, uint32_t index) {
+	return ( XentStackComp const * ) xent_pool_c(&nodes->stack_pool, sizeof(XentStackComp), nodes->cold.stack [index]);
 }
 
-static XentFocusComp const inline *xent_focus_comp_c(XentNodeStore const *nodes, uint32_t index) {
-	return ( XentFocusComp const * ) xent_pool_get_c(
-	  &nodes->focus_pool, sizeof(XentFocusComp), nodes->cold.focus [index]
-	);
+static XentFocusComp const inline *xent_focus_compc(XentNodeStore const *nodes, uint32_t index) {
+	return ( XentFocusComp const * ) xent_pool_c(&nodes->focus_pool, sizeof(XentFocusComp), nodes->cold.focus [index]);
 }
 
 static XentMeasureCache inline *xent_measure_cache(XentNodeStore *nodes, uint32_t index) {
@@ -405,55 +399,55 @@ static XentMeasureCache inline *xent_measure_cache(XentNodeStore *nodes, uint32_
 
 static bool inline xent_f32_same(float a, float b) { return a == b || (isnan(a) && isnan(b)); }
 
-void xent_extmeasure_on_destroy(XentCtx *ctx, XentNodeId node);
+void xent_extmeasure_ondestroy(XentCtx *ctx, XentNodeId node);
 void xent_extmeasure_clear(XentCtx *ctx);
-bool xent_resolve_external_measure(
+bool xent_resolve_externalmeasure(
   XentCtx *ctx, XentNodeId node, float available_w, float available_h, float *width, float *height
 );
 
 bool xent_build_preorder(XentCtx *ctx, XentNodeId root);
-bool xent_build_preorder_roots(XentCtx *ctx, XentNodeId const *roots, uint32_t root_count);
+bool xent_build_preorderroots(XentCtx *ctx, XentNodeId const *roots, uint32_t root_count);
 
-bool xent_text_cache_init(XentTextCache *cache);
-void xent_text_cache_destroy(XentTextCache *cache);
-bool xent_text_cache_lookup(XentTextCache *cache, XentTextCacheKey const *key, XentTextMetrics *out_metrics);
-void xent_text_cache_insert(XentTextCache *cache, XentTextCacheKey const *key, XentTextMetrics const *metrics);
+bool xent_textcache_init(XentTextCache *cache);
+void xent_textcache_destroy(XentTextCache *cache);
+bool xent_textcache_lookup(XentTextCache *cache, XentTextCacheKey const *key, XentTextMetrics *out_metrics);
+void xent_textcache_insert(XentTextCache *cache, XentTextCacheKey const *key, XentTextMetrics const *metrics);
 
-bool xent_text_mono_init(XentCtx *ctx);
+bool xent_textmono_init(XentCtx *ctx);
 
-void xent_text_release_node(XentNodeStore *nodes, uint32_t index);
-bool xent_text_request_valid(XentCtx const *ctx, XentTextMeasureReq const *request);
+void xent_text_releasenode(XentNodeStore *nodes, uint32_t index);
+bool xent_text_requestvalid(XentCtx const *ctx, XentTextMeasureReq const *request);
 
-void xent_layout_dispatch_node(XentLayoutRequest const *request);
+void xent_layout_dispatchnode(XentLayoutRequest const *request);
 
-bool xent_layout_skip_collapsed(XentCtx *ctx, XentNodeId child, float x, float y);
-void xent_layout_zero_collapsed(XentCtx *ctx, XentNodeId parent, float x, float y);
-void xent_layout_node_absolute(XentLayoutRequest const *request);
+bool xent_layout_skipcollapsed(XentCtx *ctx, XentNodeId child, float x, float y);
+void xent_layout_zerocollapsed(XentCtx *ctx, XentNodeId parent, float x, float y);
+void xent_layout_nodeabsolute(XentLayoutRequest const *request);
 void xent_layout_mirror(XentCtx *ctx, XentNodeId const *roots, uint32_t root_count);
 
-void xent_layout_node_swiftstack(XentLayoutRequest const *request);
+void xent_layout_nodeswiftstack(XentLayoutRequest const *request);
 
-void xent_layout_node_grid(XentLayoutRequest const *request);
+void xent_layout_nodegrid(XentLayoutRequest const *request);
 
-void xent_compute_intrinsic_size(
+void xent_compute_intrinsicsize(
   XentCtx *ctx, XentNodeId node, float available_w, float available_h, float *out_w, float *out_h
 );
-void xent_decide_node_box(
+void xent_decide_nodebox(
   XentCtx *ctx, XentNodeId node, float available_w, float available_h, bool definite_w, bool definite_h, float *out_w,
   float *out_h
 );
-float  xent_compute_hypothetical_cross(XentCtx *ctx, XentNodeId node, bool row, float used_main, float available_cross);
-void   xent_quantize_node_layout(XentCtx *ctx, XentNodeId node);
-void   xent_invalidate_root_snapshots(XentCtx *ctx, XentNodeId node);
+float  xent_compute_hypotheticalcross(XentCtx *ctx, XentNodeId node, bool row, float used_main, float available_cross);
+void   xent_quantize_nodelayout(XentCtx *ctx, XentNodeId node);
+void   xent_invalidate_rootsnapshots(XentCtx *ctx, XentNodeId node);
 
 double xent_now_ms(void);
 void   xent_sort_r(void *base, size_t count, size_t size, XentSortCompareFn compare, void *context);
 float  xent_node_baseline(XentCtx *ctx, XentNodeId node, float cross_size);
-float  xent_simd_sum_f32(float const *values, uint32_t count);
-void   xent_simd_fill_f32(float *values, uint32_t count, float value);
-void   xent_batch_quantize_layout(XentCtx *ctx);
+float  xent_simd_sumf32(float const *values, uint32_t count);
+void   xent_simd_fillf32(float *values, uint32_t count, float value);
+void   xent_batch_quantizelayout(XentCtx *ctx);
 
-static size_t inline xent_align_up_size(size_t value, size_t alignment) {
+static size_t inline xent_align_upsize(size_t value, size_t alignment) {
 	if (alignment == 0u) return value;
 	size_t mask = alignment - 1u;
 	return (value + mask) & ~mask;

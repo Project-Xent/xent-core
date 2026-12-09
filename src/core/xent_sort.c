@@ -53,12 +53,14 @@ static void sort_fallback(void *base, size_t count, size_t size, XentSortCompare
 void xent_sort_r(void *base, size_t count, size_t size, XentSortCompareFn compare, void *context) {
 	if (!base || !compare || count < 2u || size == 0u) return;
 
-	XentSortThunk thunk = {compare, context};
 #if defined(_MSC_VER)
+	XentSortThunk thunk = {compare, context};
 	qsort_s(base, count, size, sort_compare_msvc, &thunk);
 #elif defined(__APPLE__) || defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__)
+	XentSortThunk thunk = {compare, context};
 	qsort_r(base, count, size, &thunk, sort_compare_bsd);
 #elif defined(__GLIBC__) || defined(__linux__)
+	XentSortThunk thunk = {compare, context};
 	qsort_r(base, count, size, sort_compare_gnu, &thunk);
 #else
 	sort_fallback(base, count, size, compare, context);

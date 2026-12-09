@@ -6,8 +6,8 @@
 
 #include "xent/xent.h"
 
-float xent_simd_sum_f32(float const *values, unsigned int count);
-void  xent_simd_fill_f32(float *values, unsigned int count, float value);
+float xent_simd_sumf32(float const *values, unsigned int count);
+void  xent_simd_fillf32(float *values, unsigned int count, float value);
 bool  xent_simd_enabled(void);
 
 #ifdef _WIN32
@@ -56,12 +56,12 @@ static BenchResult bench_sum(float *buf, unsigned int count, int iterations) {
 	double        *samples = ( double * ) malloc(sizeof(double) * ( size_t ) iterations);
 
 	volatile float sink    = 0.0f;
-	for (int w = 0; w < 3; w++) sink += xent_simd_sum_f32(buf, count);
+	for (int w = 0; w < 3; w++) sink += xent_simd_sumf32(buf, count);
 	( void ) sink;
 
 	for (int i = 0; i < iterations; i++) {
 		double         t0 = now_ns();
-		volatile float s  = xent_simd_sum_f32(buf, count);
+		volatile float s  = xent_simd_sumf32(buf, count);
 		double         t1 = now_ns();
 		( void ) s;
 		samples [i] = t1 - t0;
@@ -83,11 +83,11 @@ static BenchResult bench_sum(float *buf, unsigned int count, int iterations) {
 static BenchResult bench_fill(float *buf, unsigned int count, float value, int iterations) {
 	double *samples = ( double * ) malloc(sizeof(double) * ( size_t ) iterations);
 
-	for (int w = 0; w < 3; w++) xent_simd_fill_f32(buf, count, value);
+	for (int w = 0; w < 3; w++) xent_simd_fillf32(buf, count, value);
 
 	for (int i = 0; i < iterations; i++) {
 		double t0 = now_ns();
-		xent_simd_fill_f32(buf, count, value);
+		xent_simd_fillf32(buf, count, value);
 		double t1   = now_ns();
 		samples [i] = t1 - t0;
 	}

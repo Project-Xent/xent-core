@@ -72,7 +72,7 @@ static XentTextShape *shape_from_sink(XentShapeSink *sink, XentTextMetrics const
 }
 
 XentTextShape *xent_text_shape(XentCtx *ctx, XentTextMeasureReq const *request) {
-	if (!xent_text_request_valid(ctx, request) || !ctx->text_backend->shape) return NULL;
+	if (!xent_text_requestvalid(ctx, request) || !ctx->text_backend->shape) return NULL;
 
 	XentShapeSink   sink    = {0};
 	XentTextMetrics metrics = {0};

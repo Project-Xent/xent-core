@@ -149,7 +149,7 @@ static void text_node_restyled(XentCtx *ctx, XentNodeId node) {
 	xent_mark_dirty(ctx, node, XENT_DIRTY_LAYOUT);
 }
 
-void xent_text_release_node(XentNodeStore *nodes, uint32_t index) {
+void xent_text_releasenode(XentNodeStore *nodes, uint32_t index) {
 	XentTextComp *t = xent_text_comp(nodes, index);
 	if (!t) return;
 	free(t->content);
@@ -174,11 +174,11 @@ bool xent_settext(XentCtx *ctx, XentNodeId node, char const *text) {
 
 	uint32_t            index = xent_node_index(node);
 	char const         *next  = text ? text : "";
-	XentTextComp const *cur   = xent_text_comp_c(&ctx->nodes, index);
+	XentTextComp const *cur   = xent_text_compc(&ctx->nodes, index);
 	if (cur && cur->content && strcmp(cur->content, next) == 0 && cur->run_count == 0u) return true;
 	if (!cur && next [0] == '\0') return true;
 
-	XentTextComp *t = xent_text_comp_ensure(&ctx->nodes, index);
+	XentTextComp *t = xent_text_compensure(&ctx->nodes, index);
 	if (!t) return false;
 	char *copy = xent_strdup(XENT_ALLOC_TEXT, next);
 	if (!copy) return false;
@@ -192,7 +192,7 @@ bool xent_settext(XentCtx *ctx, XentNodeId node, char const *text) {
 
 char const *xent_node_text(XentCtx const *ctx, XentNodeId node) {
 	if (!xent_node_valid(ctx, node)) return NULL;
-	XentTextComp const *t = xent_text_comp_c(&ctx->nodes, xent_node_index(node));
+	XentTextComp const *t = xent_text_compc(&ctx->nodes, xent_node_index(node));
 	return t ? t->content : NULL;
 }
 
@@ -212,9 +212,9 @@ static void text_subtree_restyled(XentCtx *ctx, XentNodeId root) {
 bool xent_setfontsize(XentCtx *ctx, XentNodeId node, float font_size) {
 	if (!xent_node_valid(ctx, node) || !(isnan(font_size) || font_size > 0.0f)) return false;
 	uint32_t            index = xent_node_index(node);
-	XentTextComp const *cur   = xent_text_comp_c(&ctx->nodes, index);
+	XentTextComp const *cur   = xent_text_compc(&ctx->nodes, index);
 	if (xent_f32_same(cur ? cur->font_size : NAN, font_size)) return true;
-	XentTextComp *t = xent_text_comp_ensure(&ctx->nodes, index);
+	XentTextComp *t = xent_text_compensure(&ctx->nodes, index);
 	if (!t) return false;
 	t->font_size = font_size;
 	text_subtree_restyled(ctx, node);
@@ -223,7 +223,7 @@ bool xent_setfontsize(XentCtx *ctx, XentNodeId node, float font_size) {
 
 float xent_fontsize(XentCtx const *ctx, XentNodeId node) {
 	for (; xent_node_valid(ctx, node); node = xent_node_parent(ctx, node)) {
-		XentTextComp const *t = xent_text_comp_c(&ctx->nodes, xent_node_index(node));
+		XentTextComp const *t = xent_text_compc(&ctx->nodes, xent_node_index(node));
 		if (t && !isnan(t->font_size)) return t->font_size;
 	}
 	return XENT_FONT_SIZE_DEFAULT;
@@ -231,7 +231,7 @@ float xent_fontsize(XentCtx const *ctx, XentNodeId node) {
 
 uint16_t xent_fontweight(XentCtx const *ctx, XentNodeId node) {
 	for (; xent_node_valid(ctx, node); node = xent_node_parent(ctx, node)) {
-		XentTextComp const *t = xent_text_comp_c(&ctx->nodes, xent_node_index(node));
+		XentTextComp const *t = xent_text_compc(&ctx->nodes, xent_node_index(node));
 		if (t && t->font_weight) return t->font_weight;
 	}
 	return XENT_FONT_WEIGHT_DEFAULT;
@@ -240,9 +240,9 @@ uint16_t xent_fontweight(XentCtx const *ctx, XentNodeId node) {
 bool xent_setfontweight(XentCtx *ctx, XentNodeId node, uint16_t weight) {
 	if (!xent_node_valid(ctx, node)) return false;
 	uint32_t            index = xent_node_index(node);
-	XentTextComp const *cur   = xent_text_comp_c(&ctx->nodes, index);
+	XentTextComp const *cur   = xent_text_compc(&ctx->nodes, index);
 	if ((cur ? cur->font_weight : 0u) == weight) return true;
-	XentTextComp *t = xent_text_comp_ensure(&ctx->nodes, index);
+	XentTextComp *t = xent_text_compensure(&ctx->nodes, index);
 	if (!t) return false;
 	t->font_weight = weight;
 	text_subtree_restyled(ctx, node);
@@ -269,11 +269,11 @@ set_optional_text_field(XentCtx *ctx, XentNodeId node, char const *val, size_t f
 
 	uint32_t            index = xent_node_index(node);
 	char const         *next  = (val && val [0] != '\0') ? val : NULL;
-	XentTextComp const *cur   = xent_text_comp_c(&ctx->nodes, index);
+	XentTextComp const *cur   = xent_text_compc(&ctx->nodes, index);
 	char const         *old   = cur ? *( char const *const * ) (( uint8_t const * ) cur + field_offset) : NULL;
 	if (opt_str_eq(old, next)) return true;
 
-	XentTextComp *t    = xent_text_comp_ensure(&ctx->nodes, index);
+	XentTextComp *t    = xent_text_compensure(&ctx->nodes, index);
 	char         *copy = NULL;
 	if (!t || !dup_opt_str(next, &copy)) return false;
 
@@ -299,13 +299,13 @@ bool xent_setlang(XentCtx *ctx, XentNodeId node, char const *lang) {
 
 char const *xent_lang(XentCtx const *ctx, XentNodeId node) {
 	if (!xent_node_valid(ctx, node)) return "";
-	XentTextComp const *t = xent_text_comp_c(&ctx->nodes, xent_node_index(node));
+	XentTextComp const *t = xent_text_compc(&ctx->nodes, xent_node_index(node));
 	return (t && t->lang) ? t->lang : "";
 }
 
 char const *xent_resolved_lang(XentCtx const *ctx, XentNodeId node) {
 	for (; xent_node_valid(ctx, node); node = xent_node_parent(ctx, node)) {
-		XentTextComp const *t = xent_text_comp_c(&ctx->nodes, xent_node_index(node));
+		XentTextComp const *t = xent_text_compc(&ctx->nodes, xent_node_index(node));
 		if (t && t->lang && t->lang [0] != '\0') return t->lang;
 	}
 	return "";
@@ -314,10 +314,10 @@ char const *xent_resolved_lang(XentCtx const *ctx, XentNodeId node) {
 bool xent_setlinebreak(XentCtx *ctx, XentNodeId node, XentLineBreakPolicy policy) {
 	if (!xent_node_valid(ctx, node) || !is_valid_line_break_policy(policy)) return false;
 	uint32_t            index = xent_node_index(node);
-	XentTextComp const *cur   = xent_text_comp_c(&ctx->nodes, index);
+	XentTextComp const *cur   = xent_text_compc(&ctx->nodes, index);
 	uint8_t             old   = cur ? cur->line_break_policy : ( uint8_t ) XENT_LINEBREAK_CHARWRAP;
 	if (old == ( uint8_t ) policy) return true;
-	XentTextComp *t = xent_text_comp_ensure(&ctx->nodes, index);
+	XentTextComp *t = xent_text_compensure(&ctx->nodes, index);
 	if (!t) return false;
 	t->line_break_policy = ( uint8_t ) policy;
 	text_node_restyled(ctx, node);
@@ -326,17 +326,17 @@ bool xent_setlinebreak(XentCtx *ctx, XentNodeId node, XentLineBreakPolicy policy
 
 XentLineBreakPolicy xent_linebreak(XentCtx const *ctx, XentNodeId node) {
 	if (!xent_node_valid(ctx, node)) return XENT_LINEBREAK_CHARWRAP;
-	XentTextComp const *t = xent_text_comp_c(&ctx->nodes, xent_node_index(node));
+	XentTextComp const *t = xent_text_compc(&ctx->nodes, xent_node_index(node));
 	return t ? ( XentLineBreakPolicy ) t->line_break_policy : XENT_LINEBREAK_CHARWRAP;
 }
 
 bool xent_settexttrim(XentCtx *ctx, XentNodeId node, XentTextTrim trim) {
 	if (!xent_node_valid(ctx, node) || !is_valid_trim(trim)) return false;
 	uint32_t            index = xent_node_index(node);
-	XentTextComp const *cur   = xent_text_comp_c(&ctx->nodes, index);
+	XentTextComp const *cur   = xent_text_compc(&ctx->nodes, index);
 	uint8_t             old   = cur ? cur->trim : ( uint8_t ) XENT_TEXT_TRIM_NONE;
 	if (old == ( uint8_t ) trim) return true;
-	XentTextComp *t = xent_text_comp_ensure(&ctx->nodes, index);
+	XentTextComp *t = xent_text_compensure(&ctx->nodes, index);
 	if (!t) return false;
 	t->trim = ( uint8_t ) trim;
 	text_node_restyled(ctx, node);
@@ -346,9 +346,9 @@ bool xent_settexttrim(XentCtx *ctx, XentNodeId node, XentTextTrim trim) {
 bool xent_setmaxlines(XentCtx *ctx, XentNodeId node, uint32_t max_lines) {
 	if (!xent_node_valid(ctx, node)) return false;
 	uint32_t            index = xent_node_index(node);
-	XentTextComp const *cur   = xent_text_comp_c(&ctx->nodes, index);
+	XentTextComp const *cur   = xent_text_compc(&ctx->nodes, index);
 	if ((cur ? cur->max_lines : 0u) == max_lines) return true;
-	XentTextComp *t = xent_text_comp_ensure(&ctx->nodes, index);
+	XentTextComp *t = xent_text_compensure(&ctx->nodes, index);
 	if (!t) return false;
 	t->max_lines = max_lines;
 	text_node_restyled(ctx, node);
@@ -382,12 +382,12 @@ bool xent_settextruns(XentCtx *ctx, XentNodeId node, XentTextRun const *runs, ui
 	if (!xent_node_valid(ctx, node)) return false;
 
 	uint32_t            index = xent_node_index(node);
-	XentTextComp const *cur   = xent_text_comp_c(&ctx->nodes, index);
+	XentTextComp const *cur   = xent_text_compc(&ctx->nodes, index);
 	char const         *text  = cur ? cur->content : NULL;
 	if (!are_valid_runs(text ? text : "", runs, count)) return false;
 	if (count == 0u && (!cur || cur->run_count == 0u)) return true;
 
-	XentTextComp *t = xent_text_comp_ensure(&ctx->nodes, index);
+	XentTextComp *t = xent_text_compensure(&ctx->nodes, index);
 	if (!t) return false;
 	XentTextRun *block = count ? runs_clone(runs, count) : NULL;
 	if (count && !block) return false;
@@ -408,8 +408,8 @@ static void invalidate_text_intrinsics(XentCtx *ctx) {
 
 static void replace_text_backend(XentCtx *ctx, XentTextBackend const *next_backend) {
 	ctx->text_backend = next_backend;
-	xent_text_cache_destroy(&ctx->text_cache);
-	( void ) xent_text_cache_init(&ctx->text_cache);
+	xent_textcache_destroy(&ctx->text_cache);
+	( void ) xent_textcache_init(&ctx->text_cache);
 	invalidate_text_intrinsics(ctx);
 }
 
@@ -434,7 +434,7 @@ bool xent_text_measure(XentCtx *ctx, XentTextMeasureReq const *request, XentText
 
 	double           measure_start_ms = begin_text_measure_profile(ctx);
 	XentTextCacheKey cache_key        = text_cache_key_from_measure_request(ctx, request, style);
-	if (xent_text_cache_lookup(&ctx->text_cache, &cache_key, out_metrics)) {
+	if (xent_textcache_lookup(&ctx->text_cache, &cache_key, out_metrics)) {
 		end_text_measure_profile(ctx, measure_start_ms);
 		return true;
 	}
@@ -444,12 +444,12 @@ bool xent_text_measure(XentCtx *ctx, XentTextMeasureReq const *request, XentText
 		return false;
 	}
 
-	xent_text_cache_insert(&ctx->text_cache, &cache_key, out_metrics);
+	xent_textcache_insert(&ctx->text_cache, &cache_key, out_metrics);
 	end_text_measure_profile(ctx, measure_start_ms);
 	return true;
 }
 
-bool xent_text_request_valid(XentCtx const *ctx, XentTextMeasureReq const *request) {
+bool xent_text_requestvalid(XentCtx const *ctx, XentTextMeasureReq const *request) {
 	return is_valid_text_measure_request(ctx, request);
 }
 

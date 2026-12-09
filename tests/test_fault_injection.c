@@ -43,13 +43,13 @@ static int test_node_store_growth_failure(void) {
 
 	uint32_t capacity = ctx->nodes.capacity;
 	uint32_t count    = ctx->nodes.count;
-	xent_alloc_fail_after(XENT_ALLOC_NODE_GROW, 0u);
+	xent_alloc_failafter(XENT_ALLOC_NODE_GROW, 0u);
 	TEST_ASSERT(xent_node_create(ctx) == XENT_NODE_INVALID);
 	TEST_ASSERT(ctx->nodes.capacity == capacity);
 	TEST_ASSERT(ctx->nodes.count == count);
 	if (assert_only_child(ctx, parent, child)) return 1;
 
-	xent_test_alloc_reset();
+	xent_test_allocreset();
 	TEST_ASSERT(xent_node_create(ctx) != XENT_NODE_INVALID);
 	TEST_ASSERT(ctx->nodes.capacity > capacity);
 	if (assert_only_child(ctx, parent, child)) return 1;
@@ -64,13 +64,13 @@ static int test_scratch_arena_failure(void) {
 	TEST_ASSERT(ctx && parent != XENT_NODE_INVALID && child != XENT_NODE_INVALID);
 	TEST_ASSERT(xent_node_append(ctx, parent, child));
 
-	xent_alloc_fail_after(XENT_ALLOC_SCRATCH_ARENA, 0u);
+	xent_alloc_failafter(XENT_ALLOC_SCRATCH_ARENA, 0u);
 	TEST_ASSERT(xent_scratch_alloc(ctx, 64u, _Alignof(void *)) == NULL);
 	TEST_ASSERT(ctx->scratch_head == NULL);
 	TEST_ASSERT(ctx->scratch_current == NULL);
 	if (assert_only_child(ctx, parent, child)) return 1;
 
-	xent_test_alloc_reset();
+	xent_test_allocreset();
 	TEST_ASSERT(xent_scratch_alloc(ctx, 64u, _Alignof(void *)) != NULL);
 	if (assert_only_child(ctx, parent, child)) return 1;
 	xent_ctx_destroy(ctx);
@@ -81,14 +81,14 @@ static int test_mutation_dirty_queue_failure(void) {
 	XentCtx *ctx = xent_ctx_create(NULL);
 	TEST_ASSERT(ctx);
 
-	xent_alloc_fail_after(XENT_ALLOC_TOPOLOGY_MUTATION, 0u);
+	xent_alloc_failafter(XENT_ALLOC_TOPOLOGY_MUTATION, 0u);
 	XentNodeId parent = xent_node_create(ctx);
 	TEST_ASSERT(parent != XENT_NODE_INVALID);
 	TEST_ASSERT(ctx->dirty_nodes == NULL);
 	TEST_ASSERT(ctx->dirty_capacity == 0u);
 	if (assert_no_children(ctx, parent)) return 1;
 
-	xent_test_alloc_reset();
+	xent_test_allocreset();
 	TEST_ASSERT(xent_setw(ctx, parent, 40.0f));
 	TEST_ASSERT(ctx->dirty_nodes != NULL);
 	TEST_ASSERT(ctx->dirty_count == 1u);
@@ -107,14 +107,14 @@ static int test_mutation_free_list_failure(void) {
 	TEST_ASSERT(ctx && parent != XENT_NODE_INVALID && child != XENT_NODE_INVALID);
 	TEST_ASSERT(xent_node_append(ctx, parent, child));
 
-	xent_alloc_fail_after(XENT_ALLOC_TOPOLOGY_MUTATION, 0u);
+	xent_alloc_failafter(XENT_ALLOC_TOPOLOGY_MUTATION, 0u);
 	TEST_ASSERT(xent_node_destroy(ctx, child));
 	TEST_ASSERT(!xent_node_valid(ctx, child));
 	TEST_ASSERT(ctx->free_count == 0u);
 	TEST_ASSERT(ctx->free_capacity == 0u);
 	if (assert_no_children(ctx, parent)) return 1;
 
-	xent_test_alloc_reset();
+	xent_test_allocreset();
 	XentNodeId replacement = xent_node_create(ctx);
 	TEST_ASSERT(replacement != XENT_NODE_INVALID);
 	TEST_ASSERT(xent_node_index(replacement) != xent_node_index(child));

@@ -70,7 +70,7 @@ void xent_mark_dirty(XentCtx *ctx, XentNodeId node, uint32_t flags) {
 	}
 }
 
-void xent_mark_paint_dirty(XentCtx *ctx, XentNodeId node) { xent_mark_dirty(ctx, node, XENT_DIRTY_PAINT); }
+void xent_dirty_paint(XentCtx *ctx, XentNodeId node) { xent_mark_dirty(ctx, node, XENT_DIRTY_PAINT); }
 
 void xent_clear_dirty(XentCtx *ctx, XentNodeId node, uint32_t mask) {
 	uint32_t index = xent_live_index(ctx, node);
@@ -78,7 +78,7 @@ void xent_clear_dirty(XentCtx *ctx, XentNodeId node, uint32_t mask) {
 	ctx->nodes.layout.dirty_flags [index] &= ~mask;
 }
 
-uint32_t xent_sem_drain_dirty(XentCtx *ctx, XentNodeId *out_nodes, uint32_t max_count) {
+uint32_t xent_sem_drain(XentCtx *ctx, XentNodeId *out_nodes, uint32_t max_count) {
 	if (!ctx || ctx->sem_dirty_count == 0u) return 0u;
 	uint32_t emitted = 0u;
 	uint32_t read    = 0u;
@@ -111,7 +111,7 @@ uint32_t xent_node_dirty(XentCtx const *ctx, XentNodeId node) {
 	return ctx->nodes.layout.dirty_flags [index];
 }
 
-void xent_compact_dirty_nodes(XentCtx *ctx) {
+void xent_compact_dirtynodes(XentCtx *ctx) {
 	if (!ctx || ctx->dirty_count == 0u) return;
 
 	uint32_t write = 0u;
@@ -130,12 +130,12 @@ void xent_compact_dirty_nodes(XentCtx *ctx) {
 	ctx->dirty_count = write;
 }
 
-void xent_dirty_clear_order(XentCtx *ctx) {
+void xent_dirty_clearorder(XentCtx *ctx) {
 	for (uint32_t i = 0u; i < ctx->work_count; ++i) {
 		uint32_t index = xent_live_index(ctx, ctx->work_order [i]);
 		if (!index) continue;
 		ctx->nodes.layout.dirty_flags [index]  &= ~XENT_DIRTY_LAYOUT_MASK;
 		ctx->nodes.layout.dirty_queued [index] &= ( uint8_t ) ~XENT_QUEUE_LAYOUT;
 	}
-	xent_compact_dirty_nodes(ctx);
+	xent_compact_dirtynodes(ctx);
 }

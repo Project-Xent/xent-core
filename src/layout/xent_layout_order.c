@@ -62,7 +62,7 @@ static bool append_preorder_iterative(XentCtx *ctx, XentNodeId root) {
 	return ok;
 }
 
-bool xent_build_preorder_roots(XentCtx *ctx, XentNodeId const *roots, uint32_t root_count) {
+bool xent_build_preorderroots(XentCtx *ctx, XentNodeId const *roots, uint32_t root_count) {
 	if (!ctx || (!roots && root_count > 0u)) return false;
 	ctx->work_count = 0u;
 	for (uint32_t i = 0u; i < root_count; ++i)
@@ -70,4 +70,4 @@ bool xent_build_preorder_roots(XentCtx *ctx, XentNodeId const *roots, uint32_t r
 	return true;
 }
 
-bool xent_build_preorder(XentCtx *ctx, XentNodeId root) { return xent_build_preorder_roots(ctx, &root, 1u); }
+bool xent_build_preorder(XentCtx *ctx, XentNodeId root) { return xent_build_preorderroots(ctx, &root, 1u); }

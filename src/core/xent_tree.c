@@ -149,11 +149,22 @@ static void destroy_subtree(XentCtx *ctx, XentNodeId root, XentNodeId root_paren
 	}
 }
 
-bool xent_node_destroy(XentCtx *ctx, XentNodeId node) {
-	uint32_t index = xent_live_index(ctx, node);
-	if (!index) return false;
-	if (ctx->node_observer_dispatch_depth) return false;
+static bool defer_destroy(XentCtx *ctx, XentNodeId node) {
+	if (ctx->late_destroy_count == ctx->late_destroy_capacity) {
+		if (ctx->late_destroy_capacity > UINT32_MAX / 2u) return false;
+		uint32_t    new_cap = ctx->late_destroy_capacity ? ctx->late_destroy_capacity * 2u : 16u;
+		XentNodeId *new_mem = ( XentNodeId * ) xent_realloc_internal(
+		  XENT_ALLOC_TOPOLOGY_MUTATION, ctx->late_destroys, sizeof(XentNodeId) * ( size_t ) new_cap
+		);
+		if (!new_mem) return false;
+		ctx->late_destroys         = new_mem;
+		ctx->late_destroy_capacity = new_cap;
+	}
+	ctx->late_destroys [ctx->late_destroy_count++] = node;
+	return true;
+}
 
+static void destroy_detached(XentCtx *ctx, XentNodeId node, uint32_t index) {
 	XentNodeId parent = ctx->nodes.topology.parent [index];
 	if (parent != XENT_NODE_INVALID) {
 		unlink_child(ctx, xent_node_index(parent), index);
@@ -161,6 +172,24 @@ bool xent_node_destroy(XentCtx *ctx, XentNodeId node) {
 	}
 
 	destroy_subtree(ctx, node, parent);
+}
+
+void xent_flush_destroys(XentCtx *ctx) {
+	if (ctx->node_observer_dispatch_depth) return;
+	while (ctx->late_destroy_count > 0u) {
+		XentNodeId node  = ctx->late_destroys [--ctx->late_destroy_count];
+		uint32_t   index = xent_live_index(ctx, node);
+		if (index) destroy_detached(ctx, node, index);
+	}
+}
+
+bool xent_node_destroy(XentCtx *ctx, XentNodeId node) {
+	uint32_t index = xent_live_index(ctx, node);
+	if (!index) return false;
+	if (ctx->node_observer_dispatch_depth) return defer_destroy(ctx, node);
+
+	destroy_detached(ctx, node, index);
+	xent_flush_destroys(ctx);
 	if (ctx->nodes.capacity > 128u) {
 		trim_tail_slots(ctx);
 		xent_arena_maybeshrink(ctx);
@@ -249,6 +278,7 @@ static bool place_before(XentCtx *ctx, XentNodeId parent, XentNodeId child, Xent
 		xent_mark_dirty(ctx, old_parent, XENT_DIRTY_SUBTREE | XENT_DIRTY_LAYOUT);
 	xent_mark_dirty(ctx, parent, XENT_DIRTY_SUBTREE | XENT_DIRTY_LAYOUT);
 	notify_lifecycle(ctx, child, XENT_NODE_EVENT_REPARENT, old_parent, parent);
+	xent_flush_destroys(ctx);
 	return true;
 }
 
@@ -278,6 +308,7 @@ bool xent_node_remove(XentCtx *ctx, XentNodeId parent, XentNodeId child) {
 	unlink_child(ctx, parent_index, child_index);
 	xent_mark_dirty(ctx, parent, XENT_DIRTY_SUBTREE | XENT_DIRTY_LAYOUT);
 	notify_lifecycle(ctx, child, XENT_NODE_EVENT_REPARENT, parent, XENT_NODE_INVALID);
+	xent_flush_destroys(ctx);
 	return true;
 }
 

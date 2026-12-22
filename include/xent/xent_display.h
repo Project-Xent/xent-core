@@ -106,22 +106,27 @@ typedef enum XentDlOp
 	XENT_DL_STROKEPATH_GRAD,
 } XentDlOp;
 
-#define XENT_DL_TEXT_WRAP       0x01u
-#define XENT_DL_TEXT_ICON       0x02u
-#define XENT_DL_TEXT_RTL        0x04u
-#define XENT_DL_TEXT_MIRRORABLE 0x08u
-#define XENT_DL_TEXT_FLIP       0x10u
+#define XENT_DL_TEXT_WRAP        0x01u
+#define XENT_DL_TEXT_ICON        0x02u
+#define XENT_DL_TEXT_RTL         0x04u
+#define XENT_DL_TEXT_MIRRORABLE  0x08u
+#define XENT_DL_TEXT_FLIP        0x10u
+
+#define XENT_TEXT_DECO_UNDERLINE 0x1u
+#define XENT_TEXT_DECO_STRIKE    0x2u
 
 typedef struct XentTextStyle {
-	float        font_size;
-	uint16_t     font_weight;
-	uint8_t      h_align;
-	uint8_t      v_align;
-	uint8_t      flags;
-	uint8_t      max_lines;
-	XentTextTrim trim;
-	char const  *font_family;
-	char const  *locale;
+	float         font_size;
+	uint16_t      font_weight;
+	uint8_t       h_align;
+	uint8_t       v_align;
+	uint8_t       flags;
+	uint8_t       max_lines;
+	XentTextTrim  trim;
+	char const   *font_family;
+	char const   *locale;
+	XentFontSlant slant;
+	uint8_t       decorations;
 } XentTextStyle;
 
 typedef enum XentImageFit
@@ -167,6 +172,7 @@ typedef struct XentDlCmd {
 			uint8_t   flags;
 			uint8_t   max_lines;
 			uint8_t   trim;
+			uint8_t   style;
 			XentColor color;
 		} text;
 
@@ -338,5 +344,6 @@ static_assert(sizeof(XentFillRule) == 4, "XentFillRule crosses the ABI as int32"
 static_assert(sizeof(XentPathVerb) == 4, "XentPathVerb crosses the ABI as int32");
 static_assert(sizeof(XentDlOp) == 4, "XentDlOp crosses the ABI as int32");
 static_assert(sizeof(XentImageFit) == 4, "XentImageFit crosses the ABI as int32");
+static_assert(sizeof(XentDlCmd) == 64, "XentDlCmd wire size unchanged");
 
 #endif

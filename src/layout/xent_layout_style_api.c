@@ -116,6 +116,7 @@ bool xent_setcollapsed(XentCtx *ctx, XentNodeId node, bool collapsed) {
 	if (parent != XENT_NODE_INVALID) xent_mark_dirty(ctx, parent, XENT_DIRTY_LAYOUT);
 	XentNodeEvent ev = {node, parent, parent, XENT_NODE_EVENT_COLLAPSED};
 	xent_notify_nodeobservers(ctx, &ev);
+	xent_flush_destroys(ctx);
 	return true;
 }
 

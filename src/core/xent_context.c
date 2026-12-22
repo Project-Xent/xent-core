@@ -108,6 +108,7 @@ void xent_ctx_destroy(XentCtx *ctx) {
 	free(ctx->dirty_nodes);
 	free(ctx->sem_dirty_nodes);
 	free(ctx->node_observers);
+	free(ctx->late_destroys);
 	free(ctx->style_key_buf);
 	xent_free_scratch(ctx);
 	ctx->free_indices    = NULL;
@@ -115,6 +116,7 @@ void xent_ctx_destroy(XentCtx *ctx) {
 	ctx->dirty_nodes     = NULL;
 	ctx->sem_dirty_nodes = NULL;
 	ctx->node_observers  = NULL;
+	ctx->late_destroys   = NULL;
 	ctx->style_key_buf   = NULL;
 	ctx->style_key_cap   = 0u;
 

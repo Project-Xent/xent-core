@@ -331,6 +331,9 @@ struct XentCtx {
 	uint32_t                        node_observer_capacity;
 	uint32_t                        node_observer_dead;
 	uint32_t                        node_observer_dispatch_depth;
+	XentNodeId                     *late_destroys;
+	uint32_t                        late_destroy_count;
+	uint32_t                        late_destroy_capacity;
 	XentObsId                       next_node_observer_id;
 
 	struct XentExternalMeasureSlot *external_measures;
@@ -343,6 +346,7 @@ void                      xent_arena_resetnode(XentNodeStore *nodes, uint32_t i)
 void                      xent_arena_free(XentNodeStore *nodes);
 void                      xent_arena_maybeshrink(XentCtx *ctx);
 uint32_t                  xent_live_index(XentCtx const *ctx, XentNodeId node);
+void                      xent_flush_destroys(XentCtx *ctx);
 void                      xent_notify_nodeobservers(XentCtx *ctx, XentNodeEvent const *lifecycle);
 
 void                     *xent_pool_ensure(XentColdPool *pool, size_t elem_size, uint32_t *slot_ref);

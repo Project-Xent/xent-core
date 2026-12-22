@@ -209,6 +209,7 @@ bool xent_dl_drawtextstyle(
 		return false;
 	if (style->h_align > 2u || style->v_align > 2u) return false;
 	if (style->trim > XENT_TEXT_TRIM_PATH_ELLIPSIS) return false;
+	if (( unsigned ) style->slant > ( unsigned ) XENT_FONT_SLANT_OBLIQUE || style->decorations > 3u) return false;
 	uint32_t off = 0u, len = 0u;
 	if (!display_append_string(b, utf8, &off, &len)) return false;
 	uint32_t font_off = 0u, font_len = 0u;
@@ -234,7 +235,8 @@ bool xent_dl_drawtextstyle(
 	cmd.u.text.flags         = style->flags;
 	cmd.u.text.max_lines     = style->max_lines;
 	cmd.u.text.trim          = ( uint8_t ) style->trim;
-	cmd.u.text.color         = color;
+	cmd.u.text.style = ( uint8_t ) ((( unsigned ) style->slant & 3u) | ((( unsigned ) style->decorations & 3u) << 2));
+	cmd.u.text.color = color;
 	return display_push(b, cmd);
 }
 
@@ -927,7 +929,9 @@ static bool valid_prim_cmd(XentDl const *dl, XentDlCmd const *c, bool *handled) 
 		    && c->u.text.font_size > 0.0f
 		    && valid_str_ref(dl, c->u.text.text_offset, c->u.text.text_len)
 		    && valid_str_ref(dl, c->u.text.font_offset, c->u.text.font_len)
-		    && valid_str_ref(dl, c->u.text.locale_offset, c->u.text.locale_len);
+		    && valid_str_ref(dl, c->u.text.locale_offset, c->u.text.locale_len)
+		    && (c->u.text.style & 3u) <= ( unsigned ) XENT_FONT_SLANT_OBLIQUE
+		    && (c->u.text.style & ~0x0fu) == 0u;
 	case XENT_DL_DRAWIMG : return display_finite_rect(c->u.image.bounds);
 	default              : *handled = false; return false;
 	}

@@ -16,7 +16,7 @@ bool                      xent_simd_enabled(void);
 
 /** Fails while an observer is running. */
 XENT_NODISCARD XentNodeId xent_node_create(XentCtx *ctx);
-/** Destroys the subtree. Fails while an observer is running. */
+/** Destroys the subtree. While an observer is running, the subtree is destroyed right after the tree change that is being reported. */
 bool                      xent_node_destroy(XentCtx *ctx, XentNodeId node);
 
 /** Detaches `child` from its current parent and appends it. Fails while an observer is running, or if `child` is an ancestor of `parent`. */

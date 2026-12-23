@@ -230,9 +230,7 @@ static void grid_layout_children(
 void xent_layout_nodegrid(XentLayoutRequest const *request) {
 	XentCtx   *ctx                  = request->ctx;
 	XentNodeId node                 = request->node;
-	double     start                = xent_now_ms();
 	ctx->profile.grid_layout_calls += 1u;
-	ctx->grid_scope_depth          += 1u;
 	GridLayoutFrame frame           = {0};
 	XentScratchMark mark            = xent_scratch_mark(ctx);
 	grid_commit_container(request, &frame);
@@ -240,9 +238,7 @@ void xent_layout_nodegrid(XentLayoutRequest const *request) {
 	XentGridComp const *grid_comp = xent_grid_compc(&ctx->nodes, xent_node_index(node));
 	XentGridDef const  *def       = grid_comp ? grid_comp->def : NULL;
 	if (!def) {
-		double children_start = xent_now_ms();
 		grid_layout_fallback_children(ctx, &frame);
-		ctx->profile.grid_children_ms += (xent_now_ms() - children_start);
 		goto finish;
 	}
 
@@ -262,19 +258,13 @@ void xent_layout_nodegrid(XentLayoutRequest const *request) {
 		goto finish;
 	}
 
-	double track_start = xent_now_ms();
 	grid_resolve_tracks(ctx, node, &columns, GRID_AXIS_COLUMNS);
 	grid_resolve_tracks(ctx, node, &rows, GRID_AXIS_ROWS);
 	grid_compute_positions(&columns, frame.content_x);
 	grid_compute_positions(&rows, frame.content_y);
-	ctx->profile.grid_track_ms += (xent_now_ms() - track_start);
 
-	double children_start       = xent_now_ms();
 	grid_layout_children(ctx, &frame, &columns, &rows);
-	ctx->profile.grid_children_ms += (xent_now_ms() - children_start);
 
 finish:
 	xent_scratch_rewind(ctx, mark);
-	ctx->grid_scope_depth      -= 1u;
-	ctx->profile.grid_total_ms += (xent_now_ms() - start);
 }

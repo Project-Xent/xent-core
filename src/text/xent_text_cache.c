@@ -36,13 +36,22 @@ static uint64_t *cache_last_used_at(void *entry, XentCacheOps const *ops) {
 	return ( uint64_t * ) (( uint8_t * ) entry + ops->last_used_offset);
 }
 
+static uint64_t hash_mix(uint64_t hash, uint64_t word) {
+	hash = (hash ^ word) * 0x9e3779b97f4a7c15ull;
+	return hash ^ (hash >> 32);
+}
+
 static uint64_t hash_bytes(uint64_t hash, void const *data, size_t size) {
 	uint8_t const *bytes = ( uint8_t const * ) data;
-	for (size_t i = 0; i < size; ++i) {
-		hash ^= bytes [i];
-		hash *= 1099511628211ull;
+	uint64_t       word  = 0u;
+	for (; size >= sizeof(word); bytes += sizeof(word), size -= sizeof(word)) {
+		memcpy(&word, bytes, sizeof(word));
+		hash = hash_mix(hash, word);
 	}
-	return hash;
+	if (!size) return hash;
+	word = 0u;
+	memcpy(&word, bytes, size);
+	return hash_mix(hash, word);
 }
 
 static uint64_t hash_text_cache_key(XentTextCacheKey const *key) {

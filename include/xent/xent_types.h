@@ -314,22 +314,10 @@ typedef struct XentTextCacheStats {
 } XentTextCacheStats;
 
 typedef struct XentProfStats {
-	double   swiftstack_total_ms;
-	double   swiftstack_collect_ms;
-	double   swiftstack_sort_ms;
-	double   swiftstack_text_ms;
 	uint64_t temp_allocations;
 	uint64_t sort_calls;
 	uint64_t sibling_scans;
 	uint64_t text_measure_calls;
-	double   flex_total_ms;
-	double   flex_collect_ms;
-	double   flex_line_ms;
-	double   flex_text_ms;
-	double   grid_total_ms;
-	double   grid_track_ms;
-	double   grid_children_ms;
-	double   grid_text_ms;
 	uint64_t swiftstack_layout_calls;
 	uint64_t flex_layout_calls;
 	uint64_t grid_layout_calls;

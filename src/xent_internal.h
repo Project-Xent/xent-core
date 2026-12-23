@@ -320,9 +320,6 @@ struct XentCtx {
 	XentScratchChunk               *scratch_current;
 	size_t                          scratch_chunk_size;
 
-	uint32_t                        swiftstack_scope_depth;
-	uint32_t                        flex_scope_depth;
-	uint32_t                        grid_scope_depth;
 	uint8_t                         sizing_mode;
 	XentProfStats                   profile;
 
@@ -340,18 +337,26 @@ struct XentCtx {
 	uint32_t                        external_measure_cap;
 };
 
+typedef struct XentTextInherited {
+	char const   *lang;
+	float         font_size;
+	uint16_t      font_weight;
+	XentDirection direction;
+} XentTextInherited;
+
 char                     *xent_strdup(XentAllocSite site, char const *s);
 bool                      xent_ensure_nodecapacity(XentCtx *ctx, uint32_t needed);
 void                      xent_arena_resetnode(XentNodeStore *nodes, uint32_t i);
 void                      xent_arena_free(XentNodeStore *nodes);
 void                      xent_arena_maybeshrink(XentCtx *ctx);
-uint32_t                  xent_live_index(XentCtx const *ctx, XentNodeId node);
 void                      xent_flush_destroys(XentCtx *ctx);
 void                      xent_notify_nodeobservers(XentCtx *ctx, XentNodeEvent const *lifecycle);
 
 void                     *xent_pool_ensure(XentColdPool *pool, size_t elem_size, uint32_t *slot_ref);
 void                      xent_pool_release(XentColdPool *pool, size_t elem_size, uint32_t *slot_ref);
 void                      xent_pool_destroy(XentColdPool *pool);
+
+XentTextInherited         xent_text_inherited(XentCtx const *ctx, XentNodeId node);
 
 XentTextComp             *xent_text_compensure(XentNodeStore *nodes, uint32_t index);
 XentSemComp              *xent_sem_compensure(XentNodeStore *nodes, uint32_t index);
@@ -369,6 +374,14 @@ static void const inline *xent_pool_c(XentColdPool const *pool, size_t elem_size
 static void inline *xent_pool_get(XentColdPool *pool, size_t elem_size, uint32_t slot) {
 	if (!slot || slot > pool->count) return NULL;
 	return pool->data + (( size_t ) (slot - 1u) * elem_size);
+}
+
+static uint32_t inline xent_live_index(XentCtx const *ctx, XentNodeId node) {
+	uint32_t index = xent_node_index(node);
+	if (!ctx || index == 0u || index >= ctx->nodes.capacity) return 0u;
+	if (!ctx->nodes.lifetime.alive [index]) return 0u;
+	if (ctx->nodes.lifetime.generation [index] != xent_node_generation(node)) return 0u;
+	return index;
 }
 
 static XentTextComp const inline *xent_text_compc(XentNodeStore const *nodes, uint32_t index) {
@@ -440,16 +453,15 @@ void xent_decide_nodebox(
   XentCtx *ctx, XentNodeId node, float available_w, float available_h, bool definite_w, bool definite_h, float *out_w,
   float *out_h
 );
-float  xent_compute_hypotheticalcross(XentCtx *ctx, XentNodeId node, bool row, float used_main, float available_cross);
-void   xent_quantize_nodelayout(XentCtx *ctx, XentNodeId node);
-void   xent_invalidate_rootsnapshots(XentCtx *ctx, XentNodeId node);
+float xent_compute_hypotheticalcross(XentCtx *ctx, XentNodeId node, bool row, float used_main, float available_cross);
+void  xent_quantize_nodelayout(XentCtx *ctx, XentNodeId node);
+void  xent_invalidate_rootsnapshots(XentCtx *ctx, XentNodeId node);
 
-double xent_now_ms(void);
-void   xent_sort_r(void *base, size_t count, size_t size, XentSortCompareFn compare, void *context);
-float  xent_node_baseline(XentCtx *ctx, XentNodeId node, float cross_size);
-float  xent_simd_sumf32(float const *values, uint32_t count);
-void   xent_simd_fillf32(float *values, uint32_t count, float value);
-void   xent_batch_quantizelayout(XentCtx *ctx);
+void  xent_sort_r(void *base, size_t count, size_t size, XentSortCompareFn compare, void *context);
+float xent_node_baseline(XentCtx *ctx, XentNodeId node, float cross_size);
+float xent_simd_sumf32(float const *values, uint32_t count);
+void  xent_simd_fillf32(float *values, uint32_t count, float value);
+void  xent_batch_quantizelayout(XentCtx *ctx);
 
 static size_t inline xent_align_upsize(size_t value, size_t alignment) {
 	if (alignment == 0u) return value;

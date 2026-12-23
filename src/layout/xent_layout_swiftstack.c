@@ -335,13 +335,11 @@ static void stack_reduce_members(XentCtx *ctx, StackBuffers const *buffers, Stac
 }
 
 static void stack_sort_by_priority(XentCtx *ctx, StackBuffers const *buffers, uint32_t count) {
-	double sort_start_ms     = xent_now_ms();
 	ctx->profile.sort_calls += 1u;
 	xent_sort_r(
 	  buffers->priority_order, ( size_t ) count, sizeof(uint32_t), compare_swiftstack_order_asc,
 	  ( void * ) buffers->children
 	);
-	ctx->profile.swiftstack_sort_ms += (xent_now_ms() - sort_start_ms);
 }
 
 static StackPriorityGroup
@@ -482,9 +480,7 @@ stack_layout_children(XentCtx *ctx, StackLayoutFrame const *frame, StackBuffers 
 void xent_layout_nodeswiftstack(XentLayoutRequest const *request) {
 	XentCtx   *ctx                        = request->ctx;
 	XentNodeId node                       = request->node;
-	double     swiftstack_start_ms        = xent_now_ms();
 	ctx->profile.swiftstack_layout_calls += 1u;
-	ctx->swiftstack_scope_depth          += 1u;
 
 	StackLayoutFrame frame                = {0};
 	stack_begin_layout(request, &frame);
@@ -494,16 +490,11 @@ void xent_layout_nodeswiftstack(XentLayoutRequest const *request) {
 	if (child_count > 0u) {
 		StackBuffers buffers = {0};
 		if (stack_alloc_buffers(ctx, child_count, &buffers)) {
-			double            collect_start_ms = xent_now_ms();
-			StackCollectStats stats            = stack_collect_children(ctx, &frame, &buffers, child_count);
+			StackCollectStats stats = stack_collect_children(ctx, &frame, &buffers, child_count);
 			xent_layout_zerocollapsed(ctx, node, frame.content_x, frame.content_y);
-			ctx->profile.swiftstack_collect_ms += (xent_now_ms() - collect_start_ms);
 			stack_distribute_main_sizes(ctx, &frame, &buffers, &stats);
 			stack_layout_children(ctx, &frame, &buffers, stats.count);
 		}
 	}
 	xent_scratch_rewind(ctx, mark);
-
-	ctx->swiftstack_scope_depth      -= 1u;
-	ctx->profile.swiftstack_total_ms += (xent_now_ms() - swiftstack_start_ms);
 }

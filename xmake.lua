@@ -9,13 +9,19 @@ if is_mode("release") then
     set_optimize("faster")
 end
 set_warnings("all")
+option("unwind")
+    set_default(false)
+    set_showmenu(true)
+    set_description("Keep unwind tables in mingw release builds so crash stacks can be walked")
+option_end()
+
 if is_plat("mingw") then
     add_cflags("-Wno-unused-command-line-argument")
-    if os.getenv("XENT_SYSO") == "1" then
+    if is_mode("release") and not has_config("unwind") then
         add_cflags("-fno-unwind-tables", "-fno-asynchronous-unwind-tables", { force = true })
-        if is_arch("arm64") then
-            add_cflags("-fno-jump-tables", "-Xclang", "-mcmodel=large", { force = true })
-        end
+    end
+    if os.getenv("XENT_SYSO") == "1" and is_arch("arm64") then
+        add_cflags("-fno-jump-tables", "-Xclang", "-mcmodel=large", { force = true })
     end
 end
 

@@ -1,14 +1,6 @@
 #include "../xent_internal.h"
 #include "../xent_alloc_internal.h"
 
-uint32_t xent_live_index(XentCtx const *ctx, XentNodeId node) {
-	uint32_t index = xent_node_index(node);
-	if (!ctx || index == 0u || index >= ctx->nodes.capacity) return 0u;
-	if (!ctx->nodes.lifetime.alive [index]) return 0u;
-	if (ctx->nodes.lifetime.generation [index] != xent_node_generation(node)) return 0u;
-	return index;
-}
-
 bool        xent_node_valid(XentCtx const *ctx, XentNodeId node) { return xent_live_index(ctx, node) != 0u; }
 
 static bool push_free_index(XentCtx *ctx, uint32_t index) {

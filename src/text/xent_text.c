@@ -117,13 +117,6 @@ static bool is_valid_text_measure_request(XentCtx const *ctx, XentTextMeasureReq
 	return false;
 }
 
-static void end_text_measure_profile(XentCtx *ctx, double measure_start_ms) {
-	double elapsed_ms = xent_now_ms() - measure_start_ms;
-	if (ctx->swiftstack_scope_depth > 0u) ctx->profile.swiftstack_text_ms += elapsed_ms;
-	if (ctx->flex_scope_depth > 0u) ctx->profile.flex_text_ms += elapsed_ms;
-	if (ctx->grid_scope_depth > 0u) ctx->profile.grid_text_ms += elapsed_ms;
-}
-
 static void text_node_restyled(XentCtx *ctx, XentNodeId node) {
 	XentTextComp *t = xent_text_comp(&ctx->nodes, xent_node_index(node));
 	if (t) t->intrinsic_valid = 0u;
@@ -202,17 +195,40 @@ bool xent_setfontsize(XentCtx *ctx, XentNodeId node, float font_size) {
 	return true;
 }
 
+XentTextInherited xent_text_inherited(XentCtx const *ctx, XentNodeId node) {
+	XentTextInherited out = {.lang = "", .font_size = NAN, .direction = XENT_DIRECTION_INHERIT};
+	for (uint32_t index = xent_live_index(ctx, node); index;
+	  index             = xent_node_index(ctx->nodes.topology.parent [index]))
+	{
+		XentDirection       dir = ( XentDirection ) ctx->nodes.layout.direction [index];
+		XentTextComp const *t   = xent_text_compc(&ctx->nodes, index);
+		if (out.direction == XENT_DIRECTION_INHERIT) out.direction = dir;
+		if (!t) continue;
+		if (isnan(out.font_size)) out.font_size = t->font_size;
+		if (!out.font_weight) out.font_weight = t->font_weight;
+		if (!out.lang [0] && t->lang) out.lang = t->lang;
+	}
+	if (isnan(out.font_size)) out.font_size = XENT_FONT_SIZE_DEFAULT;
+	if (!out.font_weight) out.font_weight = XENT_FONT_WEIGHT_DEFAULT;
+	if (out.direction == XENT_DIRECTION_INHERIT) out.direction = XENT_DIRECTION_LTR;
+	return out;
+}
+
 float xent_fontsize(XentCtx const *ctx, XentNodeId node) {
-	for (; xent_node_valid(ctx, node); node = xent_node_parent(ctx, node)) {
-		XentTextComp const *t = xent_text_compc(&ctx->nodes, xent_node_index(node));
+	for (uint32_t index = xent_live_index(ctx, node); index;
+	  index             = xent_node_index(ctx->nodes.topology.parent [index]))
+	{
+		XentTextComp const *t = xent_text_compc(&ctx->nodes, index);
 		if (t && !isnan(t->font_size)) return t->font_size;
 	}
 	return XENT_FONT_SIZE_DEFAULT;
 }
 
 uint16_t xent_fontweight(XentCtx const *ctx, XentNodeId node) {
-	for (; xent_node_valid(ctx, node); node = xent_node_parent(ctx, node)) {
-		XentTextComp const *t = xent_text_compc(&ctx->nodes, xent_node_index(node));
+	for (uint32_t index = xent_live_index(ctx, node); index;
+	  index             = xent_node_index(ctx->nodes.topology.parent [index]))
+	{
+		XentTextComp const *t = xent_text_compc(&ctx->nodes, index);
 		if (t && t->font_weight) return t->font_weight;
 	}
 	return XENT_FONT_WEIGHT_DEFAULT;
@@ -277,8 +293,10 @@ char const *xent_lang(XentCtx const *ctx, XentNodeId node) {
 }
 
 char const *xent_resolved_lang(XentCtx const *ctx, XentNodeId node) {
-	for (; xent_node_valid(ctx, node); node = xent_node_parent(ctx, node)) {
-		XentTextComp const *t = xent_text_compc(&ctx->nodes, xent_node_index(node));
+	for (uint32_t index = xent_live_index(ctx, node); index;
+	  index             = xent_node_index(ctx->nodes.topology.parent [index]))
+	{
+		XentTextComp const *t = xent_text_compc(&ctx->nodes, index);
 		if (t && t->lang && t->lang [0] != '\0') return t->lang;
 	}
 	return "";
@@ -399,21 +417,13 @@ bool xent_text_measure(XentCtx *ctx, XentTextMeasureReq const *request, XentText
 	XentTextStyleBlob style = {NULL, 0u};
 	if (!style_key_stage(ctx, request, &style)) return false;
 
-	ctx->profile.text_measure_calls   += 1u;
-	double           measure_start_ms  = xent_now_ms();
-	XentTextCacheKey cache_key         = text_cache_key_from_measure_request(ctx, request, style);
-	if (xent_textcache_lookup(&ctx->text_cache, &cache_key, out_metrics)) {
-		end_text_measure_profile(ctx, measure_start_ms);
-		return true;
-	}
+	ctx->profile.text_measure_calls += 1u;
+	XentTextCacheKey cache_key       = text_cache_key_from_measure_request(ctx, request, style);
+	if (xent_textcache_lookup(&ctx->text_cache, &cache_key, out_metrics)) return true;
 
-	if (!ctx->text_backend->measure(ctx->text_backend, request, out_metrics)) {
-		end_text_measure_profile(ctx, measure_start_ms);
-		return false;
-	}
+	if (!ctx->text_backend->measure(ctx->text_backend, request, out_metrics)) return false;
 
 	xent_textcache_insert(&ctx->text_cache, &cache_key, out_metrics);
-	end_text_measure_profile(ctx, measure_start_ms);
 	return true;
 }
 

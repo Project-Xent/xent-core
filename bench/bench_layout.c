@@ -63,8 +63,7 @@ static void run_case(char const *name, XentProtocol protocol, uint32_t nodes) {
 
 	XentProfStats p = xent_profile_get(ctx);
 	printf(
-	  "  profile swiftstack=%.3fms flex=%.3fms grid=%.3fms text_calls=%llu baseline_fallbacks=%llu\n",
-	  p.swiftstack_total_ms, p.flex_total_ms, p.grid_total_ms, ( unsigned long long ) p.text_measure_calls,
+	  "  profile text_calls=%llu baseline_fallbacks=%llu\n", ( unsigned long long ) p.text_measure_calls,
 	  ( unsigned long long ) p.text_baseline_fallbacks
 	);
 

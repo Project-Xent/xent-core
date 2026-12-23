@@ -778,9 +778,7 @@ void xent_flex_wrapcontent(
 void xent_layout_nodeflex(XentLayoutRequest const *request) {
 	XentCtx   *ctx                  = request->ctx;
 	XentNodeId node                 = request->node;
-	double     start                = xent_now_ms();
 	ctx->profile.flex_layout_calls += 1u;
-	ctx->flex_scope_depth          += 1u;
 	XentScratchMark mark            = xent_scratch_mark(ctx);
 	FlexLayoutFrame frame           = {0};
 	flex_begin_layout(request, &frame);
@@ -792,20 +790,14 @@ void xent_layout_nodeflex(XentLayoutRequest const *request) {
 	FlexLineData  *lines    = NULL;
 	if (!flex_alloc_buffers(ctx, child_capacity, &children, &lines)) goto finish;
 
-	double   collect_start        = xent_now_ms();
-	uint32_t child_count          = flex_collect_children(ctx, &frame, children, child_capacity);
-	ctx->profile.flex_collect_ms += (xent_now_ms() - collect_start);
+	uint32_t child_count = flex_collect_children(ctx, &frame, children, child_capacity);
 	xent_layout_zerocollapsed(ctx, node, frame.content_x, frame.content_y);
 	if (child_count > 0u) {
-		double   line_start = xent_now_ms();
 		uint32_t line_count = flex_build_lines(&frame, children, child_count, lines);
 		flex_compute_line_set(ctx, &frame, children, lines, line_count);
 		flex_layout_lines(ctx, &frame, children, lines, line_count);
-		ctx->profile.flex_line_ms += (xent_now_ms() - line_start);
 	}
 
 finish:
 	xent_scratch_rewind(ctx, mark);
-	ctx->flex_scope_depth      -= 1u;
-	ctx->profile.flex_total_ms += (xent_now_ms() - start);
 }

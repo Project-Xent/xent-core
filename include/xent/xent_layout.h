@@ -17,6 +17,7 @@ bool           xent_setaspect(XentCtx *ctx, XentNodeId node, float aspect_ratio)
 bool           xent_setfit(XentCtx *ctx, XentNodeId node, bool wrap_width, bool wrap_height);
 bool           xent_setscroller(XentCtx *ctx, XentNodeId node, bool scroller);
 bool           xent_setminsize(XentCtx *ctx, XentNodeId node, XentSize size);
+XentSize       xent_minsize(XentCtx const *ctx, XentNodeId node);
 bool           xent_setmaxsize(XentCtx *ctx, XentNodeId node, XentSize size);
 bool           xent_setm(XentCtx *ctx, XentNodeId node, XentInsets margin);
 bool           xent_setp(XentCtx *ctx, XentNodeId node, XentInsets padding);

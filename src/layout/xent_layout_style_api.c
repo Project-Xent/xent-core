@@ -239,6 +239,12 @@ bool xent_setminsize(XentCtx *ctx, XentNodeId node, XentSize size) {
 	return set_layout_size_fields(ctx, node, size, &ctx->nodes.layout.min_w [i], &ctx->nodes.layout.min_h [i]);
 }
 
+XentSize xent_minsize(XentCtx const *ctx, XentNodeId node) {
+	if (!xent_node_valid(ctx, node)) return (XentSize) {NAN, NAN};
+	uint32_t i = xent_node_index(node);
+	return (XentSize) {ctx->nodes.layout.min_w [i], ctx->nodes.layout.min_h [i]};
+}
+
 bool xent_setmaxsize(XentCtx *ctx, XentNodeId node, XentSize size) {
 	uint32_t i = xent_node_index(node);
 	return set_layout_size_fields(ctx, node, size, &ctx->nodes.layout.max_w [i], &ctx->nodes.layout.max_h [i]);

@@ -171,13 +171,6 @@ bool xent_ensure_nodecapacity(XentCtx *ctx, uint32_t needed) {
 	return true;
 }
 
-static void compact_free_indices_below(XentCtx *ctx, uint32_t limit) {
-	uint32_t write = 0u;
-	for (uint32_t i = 0u; i < ctx->free_count; ++i)
-		if (ctx->free_indices [i] <= limit) ctx->free_indices [write++] = ctx->free_indices [i];
-	ctx->free_count = write;
-}
-
 static void shrink_aux_buffers(XentCtx *ctx) {
 	if (ctx->free_count == 0u && ctx->free_capacity > 256u) {
 		uint32_t *mem = ( uint32_t * ) realloc(ctx->free_indices, sizeof(uint32_t) * 64u);
@@ -212,7 +205,6 @@ void xent_arena_maybeshrink(XentCtx *ctx) {
 	if (!new_slab) return;
 	if (n->min_generation < UINT32_MAX) n->min_generation++;
 	uint32_t keep = (n->count + 1u) < target ? (n->count + 1u) : target;
-	compact_free_indices_below(ctx, n->count);
 	migrate_hot_slab(n, new_slab, keep, target);
 	if (keep < target) init_node_defaults(n, keep, target);
 	n->capacity = target;

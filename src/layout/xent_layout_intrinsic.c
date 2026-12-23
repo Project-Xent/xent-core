@@ -20,13 +20,6 @@ static uint32_t norm_f32_bits(float v) {
 	return b;
 }
 
-static XentMeasureMode resolve_intrinsic_width_mode(float width, float *text_constraint) {
-	if (!isnan(width)) return XENT_MEASURE_EXACTLY;
-	if (isfinite(*text_constraint) && *text_constraint > 0.0f) return XENT_MEASURE_AT_MOST;
-	*text_constraint = INFINITY;
-	return XENT_MEASURE_UNDEFINED;
-}
-
 static float resolve_style_axis(float absolute, float fraction, float available) {
 	if (!isnan(absolute)) return absolute;
 	if (isfinite(fraction) && fraction >= 0.0f && isfinite(available) && available >= 0.0f) return available * fraction;
@@ -45,10 +38,12 @@ make_intrinsic_input(XentCtx const *ctx, XentNodeId node, float available_w, flo
 	  tc ? ( XentLineBreakPolicy ) tc->line_break_policy : XENT_LINEBREAK_CHARWRAP,
 	};
 
-	if (!isnan(input.width)) input.text_constraint = input.width;
-	input.width_mode = resolve_intrinsic_width_mode(input.width, &input.text_constraint);
-	if (input.width_mode != XENT_MEASURE_EXACTLY && (!isfinite(input.text_constraint) || input.text_constraint <= 0.0f))
-		input.text_constraint = INFINITY;
+	if (!isnan(input.width)) {
+		input.text_constraint = input.width;
+		input.width_mode      = XENT_MEASURE_EXACTLY;
+	}
+	else if (isfinite(available_w) && available_w > 0.0f) input.width_mode = XENT_MEASURE_AT_MOST;
+	else input.text_constraint = INFINITY;
 	return input;
 }
 
@@ -74,16 +69,6 @@ static bool has_intrinsic_cache(XentCtx const *ctx, XentNodeId node, XentIntrins
 	    && tc->intrinsic_width_mode == ( uint8_t ) input->width_mode
 	    && tc->intrinsic_direction == ( uint8_t ) dir
 	    && tc->intrinsic_lang_hash == lhash;
-}
-
-static XentTextMetrics read_intrinsic_cache(XentCtx const *ctx, XentNodeId node) {
-	XentTextComp const *tc = xent_text_compc(&ctx->nodes, xent_node_index(node));
-	return (XentTextMetrics) {
-	  .width          = tc->intrinsic_w,
-	  .height         = tc->intrinsic_h,
-	  .line_count     = tc->intrinsic_lines,
-	  .first_baseline = tc->intrinsic_baseline,
-	};
 }
 
 static void
@@ -119,14 +104,18 @@ static bool
 measure_intrinsic_text(XentCtx *ctx, XentNodeId node, XentIntrinsicInput const *input, XentTextMetrics *out_metrics) {
 	XentIntrinsicInput resolved = resolve_intrinsic_mode(ctx, *input);
 	input                       = &resolved;
+	XentTextComp const *tc      = xent_text_compc(&ctx->nodes, xent_node_index(node));
 	if (has_intrinsic_cache(ctx, node, input)) {
-		*out_metrics = read_intrinsic_cache(ctx, node);
+		*out_metrics = (XentTextMetrics) {
+		  .width          = tc->intrinsic_w,
+		  .height         = tc->intrinsic_h,
+		  .line_count     = tc->intrinsic_lines,
+		  .first_baseline = tc->intrinsic_baseline,
+		};
 		return true;
 	}
 
-	uint32_t            index   = xent_node_index(node);
-	XentTextComp const *tc      = xent_text_compc(&ctx->nodes, index);
-	XentTextMeasureReq  request = {
+	XentTextMeasureReq request = {
 	  .text              = tc ? tc->content : NULL,
 	  .runs              = tc ? tc->runs : NULL,
 	  .run_count         = tc ? tc->run_count : 0u,

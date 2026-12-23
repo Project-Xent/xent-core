@@ -53,22 +53,6 @@ typedef struct StackBaselineInfo {
 	bool  active;
 } StackBaselineInfo;
 
-typedef struct StackChildRect {
-	float x;
-	float y;
-	float w;
-	float h;
-} StackChildRect;
-
-typedef struct StackChildRectRequest {
-	XentCtx                *ctx;
-	StackLayoutFrame const *frame;
-	StackChildData const   *child;
-	StackBaselineInfo       baseline;
-	float                   child_main;
-	float                   cursor;
-} StackChildRectRequest;
-
 typedef struct StackPriorityGroup {
 	uint32_t start;
 	uint32_t end;
@@ -95,11 +79,6 @@ static int compare_swiftstack_order_asc(void const *a, void const *b, void *cont
 	if (ia < ib) return -1;
 	if (ia > ib) return 1;
 	return 0;
-}
-
-static bool same_priority(float a, float b) {
-	float const eps = 0.0001f;
-	return fabsf(a - b) <= eps;
 }
 
 static void stack_begin_layout(XentLayoutRequest const *request, StackLayoutFrame *frame) {
@@ -178,83 +157,43 @@ static bool stack_alloc_buffers(XentCtx *ctx, uint32_t child_count, StackBuffers
 	return true;
 }
 
-static void stack_apply_child_margins(XentCtx const *ctx, StackLayoutFrame const *frame, StackChildData *data) {
-	XentNodeId child         = data->node_id;
-	data->margin_lead        = frame->horizontal ? ctx->nodes.layout.margin_l [xent_node_index(child)]
-	                                             : ctx->nodes.layout.margin_t [xent_node_index(child)];
-	data->margin_trail       = frame->horizontal ? ctx->nodes.layout.margin_r [xent_node_index(child)]
-	                                             : ctx->nodes.layout.margin_b [xent_node_index(child)];
-	data->margin_cross_lead  = frame->horizontal ? ctx->nodes.layout.margin_t [xent_node_index(child)]
-	                                             : ctx->nodes.layout.margin_l [xent_node_index(child)];
-	data->margin_cross_trail = frame->horizontal ? ctx->nodes.layout.margin_b [xent_node_index(child)]
-	                                             : ctx->nodes.layout.margin_r [xent_node_index(child)];
-}
-
-static bool stack_axis_style(float style, float min_v, float max_v, float *out_value) {
-	if (isnan(style)) return false;
-	*out_value = xent_clampf(style, min_v, max_v);
-	return true;
-}
-
-static bool stack_main_style(XentCtx const *ctx, StackLayoutFrame const *frame, XentNodeId child, float *out_main) {
-	if (frame->horizontal)
-		return stack_axis_style(
-		  ctx->nodes.layout.style_w [xent_node_index(child)], ctx->nodes.layout.min_w [xent_node_index(child)],
-		  ctx->nodes.layout.max_w [xent_node_index(child)], out_main
-		);
-	return stack_axis_style(
-	  ctx->nodes.layout.style_h [xent_node_index(child)], ctx->nodes.layout.min_h [xent_node_index(child)],
-	  ctx->nodes.layout.max_h [xent_node_index(child)], out_main
-	);
-}
-
-static bool stack_cross_style(XentCtx const *ctx, StackLayoutFrame const *frame, XentNodeId child, float *out_cross) {
-	if (frame->horizontal)
-		return stack_axis_style(
-		  ctx->nodes.layout.style_h [xent_node_index(child)], ctx->nodes.layout.min_h [xent_node_index(child)],
-		  ctx->nodes.layout.max_h [xent_node_index(child)], out_cross
-		);
-	return stack_axis_style(
-	  ctx->nodes.layout.style_w [xent_node_index(child)], ctx->nodes.layout.min_w [xent_node_index(child)],
-	  ctx->nodes.layout.max_w [xent_node_index(child)], out_cross
-	);
-}
-
-static float stack_intrinsic_cross(
-  XentCtx const *ctx, StackLayoutFrame const *frame, XentNodeId child, float intrinsic_w, float intrinsic_h
-) {
-	if (frame->horizontal)
-		return xent_clampf(
-		  intrinsic_h, ctx->nodes.layout.min_h [xent_node_index(child)],
-		  ctx->nodes.layout.max_h [xent_node_index(child)]
-		);
-	return xent_clampf(
-	  intrinsic_w, ctx->nodes.layout.min_w [xent_node_index(child)], ctx->nodes.layout.max_w [xent_node_index(child)]
-	);
-}
-
 static void stack_resolve_child_sizes(XentCtx *ctx, StackLayoutFrame const *frame, StackChildData *data) {
-	float intrinsic_w = 0.0f;
-	float intrinsic_h = 0.0f;
-	bool  fixed_main  = stack_main_style(ctx, frame, data->node_id, &data->preferred_main);
-	bool  need_intrinsic
-	  = !fixed_main || (frame->baseline_align && isnan(ctx->nodes.layout.style_h [xent_node_index(data->node_id)]));
+	XentNodeLayoutStore const *l           = &ctx->nodes.layout;
+	uint32_t                   i           = xent_node_index(data->node_id);
+	bool                       horizontal  = frame->horizontal;
+	float                      main        = horizontal ? l->style_w [i] : l->style_h [i];
+	float                      cross       = horizontal ? l->style_h [i] : l->style_w [i];
+	float                      intrinsic_w = 0.0f;
+	float                      intrinsic_h = 0.0f;
+	data->fixed_main                       = !isnan(main);
+	bool need_intrinsic                    = !data->fixed_main || (frame->baseline_align && isnan(cross));
 
 	if (need_intrinsic)
 		xent_compute_intrinsicsize(ctx, data->node_id, frame->content_w, frame->content_h, &intrinsic_w, &intrinsic_h);
-	if (!fixed_main) data->preferred_main = frame->horizontal ? intrinsic_w : intrinsic_h;
-	data->fixed_main = fixed_main;
-	if (!stack_cross_style(ctx, frame, data->node_id, &data->preferred_cross) && need_intrinsic)
-		data->preferred_cross = stack_intrinsic_cross(ctx, frame, data->node_id, intrinsic_w, intrinsic_h);
+	if (data->fixed_main)
+		data->preferred_main
+		  = xent_clampf(main, horizontal ? l->min_w [i] : l->min_h [i], horizontal ? l->max_w [i] : l->max_h [i]);
+	else data->preferred_main = horizontal ? intrinsic_w : intrinsic_h;
+	if (isnan(cross) && !need_intrinsic) return;
+	if (isnan(cross)) cross = horizontal ? intrinsic_h : intrinsic_w;
+	data->preferred_cross
+	  = xent_clampf(cross, horizontal ? l->min_h [i] : l->min_w [i], horizontal ? l->max_h [i] : l->max_w [i]);
 }
 
 static StackChildData stack_describe_child(XentCtx *ctx, StackLayoutFrame const *frame, XentNodeId child) {
-	StackChildData data    = {0};
-	data.node_id           = child;
-	XentStackComp const *s = xent_stack_compc(&ctx->nodes, xent_node_index(child));
-	data.spacer            = s ? s->spacer != 0u : false;
-	data.priority          = s ? s->priority : 0.0f;
-	stack_apply_child_margins(ctx, frame, &data);
+	XentNodeLayoutStore const *l          = &ctx->nodes.layout;
+	uint32_t                   i          = xent_node_index(child);
+	XentStackComp const       *s          = xent_stack_compc(&ctx->nodes, i);
+	bool                       horizontal = frame->horizontal;
+	StackChildData             data       = {
+	  .node_id            = child,
+	  .margin_lead        = horizontal ? l->margin_l [i] : l->margin_t [i],
+	  .margin_trail       = horizontal ? l->margin_r [i] : l->margin_b [i],
+	  .margin_cross_lead  = horizontal ? l->margin_t [i] : l->margin_l [i],
+	  .margin_cross_trail = horizontal ? l->margin_b [i] : l->margin_r [i],
+	  .priority           = s ? s->priority : 0.0f,
+	  .spacer             = s && s->spacer != 0u,
+	};
 	if (!data.spacer) stack_resolve_child_sizes(ctx, frame, &data);
 	return data;
 }
@@ -410,7 +349,7 @@ stack_next_priority_group(StackBuffers const *buffers, StackCollectStats const *
 	StackPriorityGroup group    = {start, start, 0.0f, 0.0f, 0.0f};
 	float              priority = buffers->children [buffers->priority_order [start]].priority;
 	while (group.end < stats->count
-	       && same_priority(buffers->children [buffers->priority_order [group.end]].priority, priority))
+	       && fabsf(buffers->children [buffers->priority_order [group.end]].priority - priority) <= 0.0001f)
 	{
 		uint32_t child_index  = buffers->priority_order [group.end];
 		float    size         = buffers->main_sizes [child_index];
@@ -471,6 +410,10 @@ static float stack_fallback_cross(StackLayoutFrame const *frame, StackChildData 
 	return fmaxf(0.0f, frame->available_cross - child->margin_cross_lead - child->margin_cross_trail);
 }
 
+static float stack_child_cross_size(StackLayoutFrame const *frame, StackChildData const *child) {
+	return child->preferred_cross > 0.0f ? child->preferred_cross : stack_fallback_cross(frame, child);
+}
+
 static float stack_baseline_target(
   XentCtx *ctx, StackLayoutFrame const *frame, StackBuffers const *buffers, uint32_t count, bool *out_has_baseline
 ) {
@@ -484,19 +427,15 @@ static float stack_baseline_target(
 	for (uint32_t i = 0; i < count; ++i) {
 		StackChildData const *child = &buffers->children [i];
 		if (child->spacer) continue;
-		float cross_size = child->preferred_cross > 0.0f ? child->preferred_cross : stack_fallback_cross(frame, child);
-		float baseline   = xent_node_baseline(ctx, child->node_id, cross_size);
-		float candidate  = child->margin_cross_lead + baseline;
+
+		float baseline  = xent_node_baseline(ctx, child->node_id, stack_child_cross_size(frame, child));
+		float candidate = child->margin_cross_lead + baseline;
 		if (!has_target || candidate > target) target = candidate;
 		has_target = true;
 	}
 
 	*out_has_baseline = has_target;
 	return target;
-}
-
-static float stack_child_cross_size(StackLayoutFrame const *frame, StackChildData const *child) {
-	return child->preferred_cross > 0.0f ? child->preferred_cross : stack_fallback_cross(frame, child);
 }
 
 static float stack_baseline_cross_offset(
@@ -511,44 +450,6 @@ static float stack_baseline_cross_offset(
 	return xent_clampf(desired, min_offset, max_offset);
 }
 
-static StackChildRect stack_horizontal_child_rect(StackChildRectRequest const *request) {
-	StackLayoutFrame const *frame    = request->frame;
-	StackChildData const   *child    = request->child;
-	StackBaselineInfo       baseline = request->baseline;
-	StackChildRect          rect     = {
-	  request->cursor,
-	  frame->content_y + child->margin_cross_lead,
-	  request->child_main,
-	  stack_fallback_cross(frame, child),
-	};
-
-	if (frame->baseline_align && baseline.active && !child->spacer) {
-		rect.h = stack_child_cross_size(frame, child);
-		rect.y = frame->content_y + stack_baseline_cross_offset(request->ctx, frame, child, rect.h, baseline.target);
-	}
-	return rect;
-}
-
-static StackChildRect stack_vertical_child_rect(StackChildRectRequest const *request) {
-	StackLayoutFrame const *frame = request->frame;
-	StackChildData const   *child = request->child;
-	return (StackChildRect) {
-	  frame->content_x + child->margin_cross_lead,
-	  request->cursor,
-	  stack_fallback_cross(frame, child),
-	  request->child_main,
-	};
-}
-
-static StackChildRect stack_child_rect(StackChildRectRequest const *request) {
-	StackChildRect rect
-	  = request->frame->horizontal ? stack_horizontal_child_rect(request) : stack_vertical_child_rect(request);
-
-	if (rect.w < 0.0f) rect.w = 0.0f;
-	if (rect.h < 0.0f) rect.h = 0.0f;
-	return rect;
-}
-
 static void
 stack_layout_children(XentCtx *ctx, StackLayoutFrame const *frame, StackBuffers const *buffers, uint32_t count) {
 	StackBaselineInfo baseline = {0};
@@ -558,11 +459,20 @@ stack_layout_children(XentCtx *ctx, StackLayoutFrame const *frame, StackBuffers 
 	for (uint32_t i = 0; i < count; ++i) {
 		StackChildData const *child  = &buffers->children [i];
 		cursor                      += child->margin_lead;
-		float          child_main    = buffers->main_sizes [i];
-		StackChildRect rect
-		  = stack_child_rect(&(StackChildRectRequest) {ctx, frame, child, baseline, child_main, cursor});
-		xent_layout_dispatchnode(&(XentLayoutRequest) {
-		  ctx, child->node_id, rect.w, rect.h, rect.x, rect.y, true, true});
+		float child_main             = buffers->main_sizes [i];
+		float cross_size             = stack_fallback_cross(frame, child);
+		float cross_offset           = child->margin_cross_lead;
+		if (baseline.active && !child->spacer) {
+			cross_size   = stack_child_cross_size(frame, child);
+			cross_offset = stack_baseline_cross_offset(ctx, frame, child, cross_size, baseline.target);
+		}
+		float main_size = fmaxf(child_main, 0.0f);
+		if (frame->horizontal)
+			xent_layout_dispatchnode(&(XentLayoutRequest) {
+			  ctx, child->node_id, main_size, cross_size, cursor, frame->content_y + cross_offset, true, true});
+		else
+			xent_layout_dispatchnode(&(XentLayoutRequest) {
+			  ctx, child->node_id, cross_size, main_size, frame->content_x + cross_offset, cursor, true, true});
 
 		cursor += child_main + child->margin_trail;
 		if (i + 1u < count) cursor += frame->gap;

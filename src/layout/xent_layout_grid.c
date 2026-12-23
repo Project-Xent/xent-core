@@ -31,31 +31,7 @@ typedef struct GridAxisPlacement {
 	uint16_t span;
 } GridAxisPlacement;
 
-typedef struct GridChildPlacement {
-	GridAxisPlacement column;
-	GridAxisPlacement row;
-	float             cell_x;
-	float             cell_y;
-	float             cell_w;
-	float             cell_h;
-	float             margin_l;
-	float             margin_t;
-	float             margin_r;
-	float             margin_b;
-} GridChildPlacement;
-
-static float    maxf(float a, float b) { return a > b ? a : b; }
-
-static uint16_t clamp_track(uint16_t idx, uint32_t track_count) {
-	if (idx >= track_count) return ( uint16_t ) (track_count - 1u);
-	return idx;
-}
-
-static uint16_t clamp_span(uint16_t idx, uint16_t span, uint32_t track_count) {
-	if (span == 0u) span = 1u;
-	if (( uint32_t ) idx + ( uint32_t ) span > track_count) span = ( uint16_t ) (track_count - idx);
-	return span == 0u ? 1u : span;
-}
+static float maxf(float a, float b) { return a > b ? a : b; }
 
 static float span_extent(float const *sizes, uint16_t start, uint16_t span, float gap) {
 	float total = 0.0f;
@@ -110,14 +86,6 @@ static void grid_layout_fallback_children(XentCtx *ctx, GridLayoutFrame const *f
 	}
 }
 
-static void grid_init_default_track(GridTrackSet *tracks) {
-	tracks->count     = 1u;
-	tracks->mode_buf  = ( uint8_t ) XENT_GRID_STAR;
-	tracks->value_buf = 1.0f;
-	tracks->modes     = &tracks->mode_buf;
-	tracks->values    = &tracks->value_buf;
-}
-
 typedef struct GridTrackInit {
 	uint32_t       count;
 	uint8_t const *modes;
@@ -133,7 +101,13 @@ static bool grid_init_tracks(XentCtx *ctx, GridTrackSet *tracks, GridTrackInit i
 	tracks->values    = init.values;
 	tracks->gap       = init.gap < 0.0f ? 0.0f : init.gap;
 	tracks->available = init.available;
-	if (tracks->count == 0u) grid_init_default_track(tracks);
+	if (tracks->count == 0u) {
+		tracks->count     = 1u;
+		tracks->mode_buf  = ( uint8_t ) XENT_GRID_STAR;
+		tracks->value_buf = 1.0f;
+		tracks->modes     = &tracks->mode_buf;
+		tracks->values    = &tracks->value_buf;
+	}
 
 	size_t   bytes = sizeof(float) * ( size_t ) tracks->count;
 	uint8_t *block = ( uint8_t * ) xent_scratch_alloc(ctx, bytes + bytes, _Alignof(float));
@@ -149,8 +123,9 @@ grid_axis_placement(XentCtx const *ctx, XentNodeId child, GridAxis axis, uint32_
 	XentGridComp const *g     = xent_grid_compc(&ctx->nodes, xent_node_index(child));
 	uint16_t            index = g ? (axis == GRID_AXIS_COLUMNS ? g->column : g->row) : 0u;
 	uint16_t            span  = g ? (axis == GRID_AXIS_COLUMNS ? g->column_span : g->row_span) : 1u;
-	index                     = clamp_track(index, track_count);
-	span                      = clamp_span(index, span, track_count);
+	if (index >= track_count) index = ( uint16_t ) (track_count - 1u);
+	if (span == 0u) span = 1u;
+	if (( uint32_t ) index + span > track_count) span = ( uint16_t ) (track_count - index);
 	return (GridAxisPlacement) {index, span};
 }
 
@@ -167,31 +142,17 @@ static float grid_child_axis_need(XentCtx *ctx, XentNodeId child, GridAxis axis,
 	     + ctx->nodes.layout.margin_b [xent_node_index(child)];
 }
 
-static float grid_span_non_auto_extent(GridTrackSet const *tracks, GridAxisPlacement placement) {
-	float extent = 0.0f;
-	for (uint16_t i = 0u; i < placement.span; ++i) {
-		uint32_t track = ( uint32_t ) placement.index + i;
-		if (tracks->modes [track] != ( uint8_t ) XENT_GRID_AUTO) extent += tracks->sizes [track];
-	}
-	if (placement.span > 1u) extent += tracks->gap * ( float ) (placement.span - 1u);
-	return extent;
-}
-
-static uint32_t grid_span_auto_count(GridTrackSet const *tracks, GridAxisPlacement placement) {
+static void grid_apply_auto_track_need(GridTrackSet *tracks, GridAxisPlacement placement, float need) {
 	uint32_t auto_count = 0u;
+	float    fixed      = 0.0f;
 	for (uint16_t i = 0u; i < placement.span; ++i) {
 		uint32_t track = ( uint32_t ) placement.index + i;
 		if (tracks->modes [track] == ( uint8_t ) XENT_GRID_AUTO) auto_count += 1u;
+		else fixed += tracks->sizes [track];
 	}
-	return auto_count;
-}
-
-static void grid_apply_auto_track_need(GridTrackSet *tracks, GridAxisPlacement placement, float need) {
-	uint32_t auto_count = grid_span_auto_count(tracks, placement);
-	if (auto_count == 0u) return;
-
-	float auto_need = need - grid_span_non_auto_extent(tracks, placement);
-	if (auto_need <= 0.0f) return;
+	if (placement.span > 1u) fixed += tracks->gap * ( float ) (placement.span - 1u);
+	float auto_need = need - fixed;
+	if (auto_count == 0u || auto_need <= 0.0f) return;
 
 	float per_auto_track = auto_need / ( float ) auto_count;
 	for (uint16_t i = 0u; i < placement.span; ++i) {
@@ -202,9 +163,6 @@ static void grid_apply_auto_track_need(GridTrackSet *tracks, GridAxisPlacement p
 }
 
 static void grid_resolve_auto_tracks(XentCtx *ctx, XentNodeId container, GridTrackSet *tracks, GridAxis axis) {
-	for (uint32_t i = 0u; i < tracks->count; ++i)
-		if (tracks->modes [i] == ( uint8_t ) XENT_GRID_AUTO) tracks->sizes [i] = 0.0f;
-
 	for (XentNodeId child = ctx->nodes.topology.first_child [xent_node_index(container)]; child != XENT_NODE_INVALID;
 	  child               = ctx->nodes.topology.next_sibling [xent_node_index(child)])
 	{
@@ -215,37 +173,16 @@ static void grid_resolve_auto_tracks(XentCtx *ctx, XentNodeId container, GridTra
 	}
 }
 
-static void grid_resolve_pixel_tracks(GridTrackSet *tracks) {
-	for (uint32_t i = 0u; i < tracks->count; ++i)
-		if (tracks->modes [i] == ( uint8_t ) XENT_GRID_PIXEL) tracks->sizes [i] = maxf(tracks->values [i], 0.0f);
-}
-
-static float grid_non_star_size(GridTrackSet const *tracks) {
-	float used = 0.0f;
+static void grid_resolve_star_tracks(GridTrackSet *tracks) {
+	float star_weight = 0.0f;
+	float used        = 0.0f;
 	for (uint32_t i = 0u; i < tracks->count; ++i)
 		if (tracks->modes [i] != ( uint8_t ) XENT_GRID_STAR) used += tracks->sizes [i];
-	return used;
-}
-
-static float grid_total_star_weight(GridTrackSet const *tracks) {
-	float total = 0.0f;
-	for (uint32_t i = 0u; i < tracks->count; ++i)
-		if (tracks->modes [i] == ( uint8_t ) XENT_GRID_STAR)
-			total += tracks->values [i] > 0.0f ? tracks->values [i] : 1.0f;
-	return total;
-}
-
-static float grid_remaining_track_space(GridTrackSet const *tracks) {
-	float total_gap = tracks->count > 1u ? tracks->gap * ( float ) (tracks->count - 1u) : 0.0f;
-	float remaining = tracks->available - total_gap - grid_non_star_size(tracks);
-	return remaining < 0.0f ? 0.0f : remaining;
-}
-
-static void grid_resolve_star_tracks(GridTrackSet *tracks) {
-	float star_weight = grid_total_star_weight(tracks);
+		else star_weight += tracks->values [i] > 0.0f ? tracks->values [i] : 1.0f;
 	if (star_weight <= 0.0f) return;
 
-	float star_space = grid_remaining_track_space(tracks);
+	float total_gap  = tracks->gap * ( float ) (tracks->count - 1u);
+	float star_space = maxf(tracks->available - total_gap - used, 0.0f);
 	for (uint32_t i = 0u; i < tracks->count; ++i) {
 		if (tracks->modes [i] != ( uint8_t ) XENT_GRID_STAR) continue;
 		float weight      = tracks->values [i] > 0.0f ? tracks->values [i] : 1.0f;
@@ -256,7 +193,8 @@ static void grid_resolve_star_tracks(GridTrackSet *tracks) {
 static void grid_resolve_tracks(XentCtx *ctx, XentNodeId container, GridTrackSet *tracks, GridAxis axis) {
 	for (uint32_t i = 0u; i < tracks->count; ++i) tracks->sizes [i] = 0.0f;
 	grid_resolve_auto_tracks(ctx, container, tracks, axis);
-	grid_resolve_pixel_tracks(tracks);
+	for (uint32_t i = 0u; i < tracks->count; ++i)
+		if (tracks->modes [i] == ( uint8_t ) XENT_GRID_PIXEL) tracks->sizes [i] = maxf(tracks->values [i], 0.0f);
 	grid_resolve_star_tracks(tracks);
 }
 
@@ -268,38 +206,24 @@ static void grid_compute_positions(GridTrackSet *tracks, float origin) {
 	}
 }
 
-static GridChildPlacement
-grid_child_placement(XentCtx const *ctx, XentNodeId child, GridTrackSet const *columns, GridTrackSet const *rows) {
-	GridChildPlacement placement = {0};
-	placement.column             = grid_axis_placement(ctx, child, GRID_AXIS_COLUMNS, columns->count);
-	placement.row                = grid_axis_placement(ctx, child, GRID_AXIS_ROWS, rows->count);
-	placement.cell_x             = columns->positions [placement.column.index];
-	placement.cell_y             = rows->positions [placement.row.index];
-	placement.cell_w   = span_extent(columns->sizes, placement.column.index, placement.column.span, columns->gap);
-	placement.cell_h   = span_extent(rows->sizes, placement.row.index, placement.row.span, rows->gap);
-	placement.margin_l = ctx->nodes.layout.margin_l [xent_node_index(child)];
-	placement.margin_t = ctx->nodes.layout.margin_t [xent_node_index(child)];
-	placement.margin_r = ctx->nodes.layout.margin_r [xent_node_index(child)];
-	placement.margin_b = ctx->nodes.layout.margin_b [xent_node_index(child)];
-	return placement;
-}
-
-static void grid_layout_child(XentCtx *ctx, XentNodeId child, GridTrackSet const *columns, GridTrackSet const *rows) {
-	GridChildPlacement placement = grid_child_placement(ctx, child, columns, rows);
-	float              child_w   = grid_content_extent(placement.cell_w, placement.margin_l, placement.margin_r);
-	float              child_h   = grid_content_extent(placement.cell_h, placement.margin_t, placement.margin_b);
-	float              child_x   = placement.cell_x + placement.margin_l;
-	float              child_y   = placement.cell_y + placement.margin_t;
-	xent_layout_dispatchnode(&(XentLayoutRequest) {ctx, child, child_w, child_h, child_x, child_y, true, true});
-}
-
 static void grid_layout_children(
   XentCtx *ctx, GridLayoutFrame const *frame, GridTrackSet const *columns, GridTrackSet const *rows
 ) {
 	for (XentNodeId child = ctx->nodes.topology.first_child [xent_node_index(frame->node)]; child != XENT_NODE_INVALID;
 	  child               = ctx->nodes.topology.next_sibling [xent_node_index(child)])
 	{
-		grid_layout_child(ctx, child, columns, rows);
+		uint32_t          i      = xent_node_index(child);
+		GridAxisPlacement column = grid_axis_placement(ctx, child, GRID_AXIS_COLUMNS, columns->count);
+		GridAxisPlacement row    = grid_axis_placement(ctx, child, GRID_AXIS_ROWS, rows->count);
+		float             cell_w = span_extent(columns->sizes, column.index, column.span, columns->gap);
+		float             cell_h = span_extent(rows->sizes, row.index, row.span, rows->gap);
+		float             left   = ctx->nodes.layout.margin_l [i];
+		float             top    = ctx->nodes.layout.margin_t [i];
+		float             w      = grid_content_extent(cell_w, left, ctx->nodes.layout.margin_r [i]);
+		float             h      = grid_content_extent(cell_h, top, ctx->nodes.layout.margin_b [i]);
+		float             x      = columns->positions [column.index] + left;
+		float             y      = rows->positions [row.index] + top;
+		xent_layout_dispatchnode(&(XentLayoutRequest) {ctx, child, w, h, x, y, true, true});
 	}
 }
 

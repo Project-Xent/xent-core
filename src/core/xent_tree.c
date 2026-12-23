@@ -219,27 +219,11 @@ typedef struct Place {
 	uint32_t   pi, ci, bi;
 } Place;
 
-static bool place_resolve(XentCtx *ctx, Place *p) {
-	p->pi = xent_live_index(ctx, p->parent);
-	p->ci = xent_live_index(ctx, p->child);
-	if (!p->pi || !p->ci || p->pi == p->ci || ctx->node_observer_dispatch_depth) return false;
-	return !is_ancestor_index(ctx, p->pi, p->ci);
-}
-
 static bool place_mode_ok(XentPlaceMode mode, XentNodeId parent, XentNodeId old_parent) {
 	if (mode == XENT_PLACE_INSERT) return old_parent == XENT_NODE_INVALID;
 	if (mode == XENT_PLACE_MOVE) return old_parent == parent;
 	if (mode == XENT_PLACE_REPARENT) return old_parent != parent;
 	return true;
-}
-
-static bool place_resolve_before(XentCtx *ctx, Place *p) {
-	if (p->before == XENT_NODE_INVALID) {
-		p->bi = 0u;
-		return true;
-	}
-	p->bi = xent_live_index(ctx, p->before);
-	return p->bi && ctx->nodes.topology.parent [p->bi] == p->parent;
 }
 
 static bool place_is_noop(XentCtx const *ctx, Place const *p) {
@@ -263,12 +247,20 @@ static void link_before(XentCtx *ctx, Place const *p) {
 }
 
 static bool place_before(XentCtx *ctx, XentNodeId parent, XentNodeId child, XentNodeId before, XentPlaceMode mode) {
-	Place p = {.parent = parent, .child = child, .before = before};
-	if (!place_resolve(ctx, &p)) return false;
+	Place p = {
+	  .parent = parent,
+	  .child  = child,
+	  .before = before,
+	  .pi     = xent_live_index(ctx, parent),
+	  .ci     = xent_live_index(ctx, child),
+	  .bi     = xent_live_index(ctx, before),
+	};
+	if (!p.pi || !p.ci || p.pi == p.ci || ctx->node_observer_dispatch_depth) return false;
+	if (is_ancestor_index(ctx, p.pi, p.ci)) return false;
 	XentNodeId old_parent = ctx->nodes.topology.parent [p.ci];
 	if (!place_mode_ok(mode, parent, old_parent)) return false;
 	if (before == child) return old_parent == parent;
-	if (!place_resolve_before(ctx, &p)) return false;
+	if (before != XENT_NODE_INVALID && (!p.bi || ctx->nodes.topology.parent [p.bi] != parent)) return false;
 	if (place_is_noop(ctx, &p)) return true;
 
 	if (old_parent != XENT_NODE_INVALID) unlink_child(ctx, xent_node_index(old_parent), p.ci);

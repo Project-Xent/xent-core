@@ -58,23 +58,6 @@ typedef struct FlexLinePlacement {
 	bool  has_baseline_items;
 } FlexLinePlacement;
 
-typedef struct FlexLayoutChildrenRequest {
-	XentCtx                 *ctx;
-	FlexLayoutFrame const   *frame;
-	FlexLineData const      *line;
-	FlexLinePlacement const *placement;
-	FlexChildData           *children;
-	float                    cross_cursor;
-} FlexLayoutChildrenRequest;
-
-typedef struct FlexLinePrepareContext {
-	XentCtx               *ctx;
-	FlexLayoutFrame const *frame;
-	FlexLineData const    *line;
-	FlexLinePlacement     *placement;
-	FlexChildData         *entry;
-} FlexLinePrepareContext;
-
 typedef enum FlexSpacingMode
 {
 	FLEX_SPACING_START,
@@ -106,7 +89,7 @@ static float flex_spacing_share(float remaining, float numerator, uint32_t count
 	return denom > 0 ? remaining * numerator / ( float ) denom : 0.0f;
 }
 
-static FlexSpacingRule flex_spacing_rule(FlexSpacingMode mode) {
+static void flex_resolve_spacing(FlexSpacingRequest request, float *out_start_offset, float *out_effective_gap) {
 	static FlexSpacingRule const rules [] = {
 	  {0.0f, 0.0f, 0, 0.0f, 0 },
 	  {1.0f, 0.0f, 0, 0.0f, 0 },
@@ -115,12 +98,8 @@ static FlexSpacingRule flex_spacing_rule(FlexSpacingMode mode) {
 	  {0.0f, 0.5f, 0, 1.0f, 0 },
 	  {0.0f, 1.0f, 1, 1.0f, 1 },
 	};
-	if (( uint32_t ) mode >= sizeof(rules) / sizeof(rules [0])) return rules [FLEX_SPACING_START];
-	return rules [mode];
-}
-
-static void flex_resolve_spacing(FlexSpacingRequest request, float *out_start_offset, float *out_effective_gap) {
-	FlexSpacingRule rule   = flex_spacing_rule(request.mode);
+	bool            known  = ( uint32_t ) request.mode < sizeof(rules) / sizeof(rules [0]);
+	FlexSpacingRule rule   = rules [known ? request.mode : FLEX_SPACING_START];
 	float           shared = request.remaining < 0.0f ? 0.0f : request.remaining;
 	*out_start_offset      = request.remaining * rule.start_fixed
 	                       + flex_spacing_share(shared, rule.start_share, request.item_count, rule.start_add);
@@ -258,26 +237,6 @@ flex_alloc_buffers(XentCtx *ctx, uint32_t child_count, FlexChildData **out_child
 	return true;
 }
 
-static float flex_main_margin_lead(XentCtx const *ctx, FlexLayoutFrame const *frame, XentNodeId child) {
-	if (!frame->row) return ctx->nodes.layout.margin_t [xent_node_index(child)];
-	return ctx->nodes.layout.margin_l [xent_node_index(child)];
-}
-
-static float flex_main_margin_trail(XentCtx const *ctx, FlexLayoutFrame const *frame, XentNodeId child) {
-	if (!frame->row) return ctx->nodes.layout.margin_b [xent_node_index(child)];
-	return ctx->nodes.layout.margin_r [xent_node_index(child)];
-}
-
-static float flex_cross_margin_lead(XentCtx const *ctx, FlexLayoutFrame const *frame, XentNodeId child) {
-	if (frame->row) return ctx->nodes.layout.margin_t [xent_node_index(child)];
-	return ctx->nodes.layout.margin_l [xent_node_index(child)];
-}
-
-static float flex_cross_margin_trail(XentCtx const *ctx, FlexLayoutFrame const *frame, XentNodeId child) {
-	if (frame->row) return ctx->nodes.layout.margin_b [xent_node_index(child)];
-	return ctx->nodes.layout.margin_r [xent_node_index(child)];
-}
-
 static float flex_base_main(XentCtx *ctx, FlexLayoutFrame const *frame, XentNodeId child) {
 	float mc_w = 0.0f, mc_h = 0.0f;
 	if (frame->row) xent_compute_intrinsicsize(ctx, child, INFINITY, frame->content_h, &mc_w, &mc_h);
@@ -304,21 +263,21 @@ flex_describe_child_size(XentCtx *ctx, FlexLayoutFrame const *frame, XentNodeId 
 }
 
 static FlexChildData flex_describe_child(XentCtx *ctx, FlexLayoutFrame const *frame, XentNodeId child) {
-	FlexChildData data      = {0};
-	data.id                 = child;
-	data.margin_lead        = flex_main_margin_lead(ctx, frame, child);
-	data.margin_trail       = flex_main_margin_trail(ctx, frame, child);
-	data.margin_cross_lead  = flex_cross_margin_lead(ctx, frame, child);
-	data.margin_cross_trail = flex_cross_margin_trail(ctx, frame, child);
-	data.grow               = ctx->nodes.flex.grow [xent_node_index(child)];
-	data.shrink             = ctx->nodes.layout.scroller [xent_node_index(frame->node)]
-	                          ? 0.0f
-	                          : ctx->nodes.flex.shrink [xent_node_index(child)];
-	data.align_self         = ctx->nodes.flex.align_self [xent_node_index(child)];
-	data.min_main           = frame->row ? ctx->nodes.layout.min_w [xent_node_index(child)]
-	                                     : ctx->nodes.layout.min_h [xent_node_index(child)];
-	data.max_main           = frame->row ? ctx->nodes.layout.max_w [xent_node_index(child)]
-	                                     : ctx->nodes.layout.max_h [xent_node_index(child)];
+	XentNodeLayoutStore const *l    = &ctx->nodes.layout;
+	uint32_t                   i    = xent_node_index(child);
+	bool                       row  = frame->row;
+	FlexChildData              data = {
+	  .id                 = child,
+	  .margin_lead        = row ? l->margin_l [i] : l->margin_t [i],
+	  .margin_trail       = row ? l->margin_r [i] : l->margin_b [i],
+	  .margin_cross_lead  = row ? l->margin_t [i] : l->margin_l [i],
+	  .margin_cross_trail = row ? l->margin_b [i] : l->margin_r [i],
+	  .min_main           = row ? l->min_w [i] : l->min_h [i],
+	  .max_main           = row ? l->max_w [i] : l->max_h [i],
+	  .grow               = ctx->nodes.flex.grow [i],
+	  .shrink             = l->scroller [xent_node_index(frame->node)] ? 0.0f : ctx->nodes.flex.shrink [i],
+	  .align_self         = ctx->nodes.flex.align_self [i],
+	};
 	flex_describe_child_size(ctx, frame, child, &data);
 	return data;
 }
@@ -399,7 +358,15 @@ static float flex_total_lines_cross(
 }
 
 #if XENT_ISPC_ENABLED
-static void flex_fill_distribution_buffers(float *base_buffer, FlexLineData const *line, FlexChildData const *base) {
+static bool
+flex_distribute_line_main_ispc(XentCtx *ctx, FlexLineData const *line, FlexChildData *children, float delta) {
+	if (!ctx->config.enable_simd || line->count < 32u) return false;
+	if (delta == 0.0f || (delta > 0.0f ? line->sum_grow < 1.0f : line->sum_shrink_weight <= 0.0f)) return false;
+	float *base_buffer = xent_scratch_alloc(ctx, sizeof(float) * line->count * 3u, _Alignof(float));
+	if (!base_buffer) return false;
+	FlexChildData *base = &children [line->start];
+	for (uint32_t i = 0u; i < line->count; ++i)
+		if (base [i].min_main > 0.0f || isfinite(base [i].max_main)) return false;
 	float *grow_buffer   = base_buffer + line->count;
 	float *shrink_buffer = grow_buffer + line->count;
 	for (uint32_t i = 0u; i < line->count; ++i) {
@@ -407,39 +374,13 @@ static void flex_fill_distribution_buffers(float *base_buffer, FlexLineData cons
 		grow_buffer [i]   = base [i].grow;
 		shrink_buffer [i] = base [i].shrink;
 	}
-}
-
-static void flex_run_distribution_kernel(float *base_buffer, FlexLineData const *line, float delta) {
-	float *grow_buffer   = base_buffer + line->count;
-	float *shrink_buffer = grow_buffer + line->count;
 	if (delta > 0.0f)
 		xent_ispc_flex_distribute_grow(base_buffer, grow_buffer, base_buffer, line->count, delta, line->sum_grow);
 	else
 		xent_ispc_flex_distribute_shrink(
 		  base_buffer, shrink_buffer, base_buffer, line->count, delta, line->sum_shrink_weight
 		);
-}
-
-static void flex_copy_distribution_result(FlexChildData *base, float const *base_buffer, uint32_t count) {
-	for (uint32_t i = 0u; i < count; ++i) base [i].final_main = base_buffer [i];
-}
-
-static bool flex_has_distribution(float delta, FlexLineData const *line) {
-	return (delta > 0.0f && line->sum_grow > 0.0f) || (delta < 0.0f && line->sum_shrink_weight > 0.0f);
-}
-
-static bool
-flex_distribute_line_main_ispc(XentCtx *ctx, FlexLineData const *line, FlexChildData *children, float delta) {
-	if (!ctx->config.enable_simd || line->count < 32u || !flex_has_distribution(delta, line)) return false;
-	if (delta > 0.0f && line->sum_grow < 1.0f) return false;
-	float *base_buffer = xent_scratch_alloc(ctx, sizeof(float) * line->count * 3u, _Alignof(float));
-	if (!base_buffer) return false;
-	FlexChildData *base = &children [line->start];
-	for (uint32_t i = 0u; i < line->count; ++i)
-		if (base [i].min_main > 0.0f || isfinite(base [i].max_main)) return false;
-	flex_fill_distribution_buffers(base_buffer, line, base);
-	flex_run_distribution_kernel(base_buffer, line, delta);
-	flex_copy_distribution_result(base, base_buffer, line->count);
+	for (uint32_t i = 0u; i < line->count; ++i) base [i].final_main = base_buffer [i];
 	return true;
 }
 #endif
@@ -450,19 +391,6 @@ typedef struct FlexDistributionState {
 	float remaining_shrink_wt;
 	bool  growing;
 } FlexDistributionState;
-
-static FlexDistributionState flex_distribution_begin(FlexLineData const *line, float delta) {
-	return (FlexDistributionState) {
-	  delta,
-	  line->sum_grow,
-	  line->sum_shrink_weight,
-	  delta > 0.0f,
-	};
-}
-
-static void flex_reset_line_freeze(FlexLineData const *line, FlexChildData *children) {
-	for (uint32_t i = 0u; i < line->count; ++i) children [line->start + i].frozen = false;
-}
 
 static float flex_distributed_unfrozen_main(FlexChildData const *entry, FlexDistributionState const *state) {
 	float size = entry->base_main;
@@ -514,8 +442,8 @@ static void flex_distribute_line_main(XentCtx *ctx, FlexLineData const *line, Fl
 #else
 	( void ) ctx;
 #endif
-	FlexDistributionState state = flex_distribution_begin(line, delta);
-	flex_reset_line_freeze(line, children);
+	FlexDistributionState state = {delta, line->sum_grow, line->sum_shrink_weight, delta > 0.0f};
+	for (uint32_t i = 0u; i < line->count; ++i) children [line->start + i].frozen = false;
 
 	for (uint32_t iteration = 0u; iteration <= line->count; ++iteration) {
 		flex_assign_unfrozen_main(line, children, &state);
@@ -560,67 +488,20 @@ static float flex_occupied_main(XentCtx *ctx, FlexLineData const *line, FlexChil
 	return occupied_main;
 }
 
-static void flex_resolve_line_justify(
-  XentCtx *ctx, FlexLayoutFrame const *frame, FlexLineData const *line, FlexChildData const *children,
-  FlexLinePlacement *placement
+static float flex_resolved_cross_size(
+  XentCtx const *ctx, FlexLayoutFrame const *frame, FlexLineData const *line, FlexChildData const *entry,
+  XentFlexAlign align
 ) {
-	float occupied_main  = flex_occupied_main(ctx, line, children, frame->gap);
-	float remaining_main = frame->available_main - occupied_main;
-	flex_resolve_spacing(
-	  (FlexSpacingRequest) {
-		( FlexSpacingMode ) ctx->nodes.flex.justify_content [xent_node_index(frame->node)],
-		line->count,
-		frame->gap,
-		remaining_main,
-	  },
-	  &placement->main_start_offset, &placement->effective_gap
-	);
-}
-
-static XentFlexAlign flex_resolved_align(FlexLinePrepareContext const *prepare) {
-	if (prepare->entry->align_self != ( uint8_t ) XENT_FLEX_ALIGN_AUTO)
-		return ( XentFlexAlign ) prepare->entry->align_self;
-	return ( XentFlexAlign ) prepare->ctx->nodes.flex.align_items [xent_node_index(prepare->frame->node)];
-}
-
-static bool flex_cross_auto(FlexLinePrepareContext const *prepare) {
-	XentNodeId child = prepare->entry->id;
-	if (prepare->frame->row)
-		return isnan(prepare->ctx->nodes.layout.style_h [xent_node_index(child)])
-		    && isnan(prepare->ctx->nodes.layout.style_h_percent [xent_node_index(child)]);
-	return isnan(prepare->ctx->nodes.layout.style_w [xent_node_index(child)])
-	    && isnan(prepare->ctx->nodes.layout.style_w_percent [xent_node_index(child)]);
-}
-
-static float flex_resolved_cross_size(FlexLinePrepareContext const *prepare, XentFlexAlign align) {
-	float cross_size = prepare->entry->base_cross;
-	if (align == XENT_FLEX_ALIGN_STRETCH && flex_cross_auto(prepare))
-		cross_size
-		  = prepare->line->cross_outer - prepare->entry->margin_cross_lead - prepare->entry->margin_cross_trail;
-	XentNodeId child = prepare->entry->id;
-	float      min_c = prepare->frame->row ? prepare->ctx->nodes.layout.min_h [xent_node_index(child)]
-	                                       : prepare->ctx->nodes.layout.min_w [xent_node_index(child)];
-	float      max_c = prepare->frame->row ? prepare->ctx->nodes.layout.max_h [xent_node_index(child)]
-	                                       : prepare->ctx->nodes.layout.max_w [xent_node_index(child)];
-	cross_size       = xent_clampf(cross_size, min_c, max_c);
-	return cross_size < 0.0f ? 0.0f : cross_size;
-}
-
-static void flex_note_baseline(FlexLinePrepareContext const *prepare, XentFlexAlign align) {
-	if (!prepare->frame->row || align != XENT_FLEX_ALIGN_BASELINE) return;
-	float baseline_edge = prepare->entry->margin_cross_lead + prepare->entry->baseline_from_top;
-	if (!prepare->placement->has_baseline_items || baseline_edge > prepare->placement->baseline_target)
-		prepare->placement->baseline_target = baseline_edge;
-	prepare->placement->has_baseline_items = true;
-}
-
-static void flex_prepare_child(FlexLinePrepareContext const *prepare) {
-	XentFlexAlign align               = flex_resolved_align(prepare);
-	float         cross_size          = flex_resolved_cross_size(prepare, align);
-	prepare->entry->resolved_align    = ( uint8_t ) align;
-	prepare->entry->final_cross       = cross_size;
-	prepare->entry->baseline_from_top = xent_node_baseline(prepare->ctx, prepare->entry->id, cross_size);
-	flex_note_baseline(prepare, align);
+	XentNodeLayoutStore const *l       = &ctx->nodes.layout;
+	uint32_t                   i       = xent_node_index(entry->id);
+	bool                       row     = frame->row;
+	float                      style   = row ? l->style_h [i] : l->style_w [i];
+	float                      percent = row ? l->style_h_percent [i] : l->style_w_percent [i];
+	float                      size    = entry->base_cross;
+	if (align == XENT_FLEX_ALIGN_STRETCH && isnan(style) && isnan(percent))
+		size = line->cross_outer - entry->margin_cross_lead - entry->margin_cross_trail;
+	size = xent_clampf(size, row ? l->min_h [i] : l->min_w [i], row ? l->max_h [i] : l->max_w [i]);
+	return size < 0.0f ? 0.0f : size;
 }
 
 static void flex_prepare_children(
@@ -628,8 +509,17 @@ static void flex_prepare_children(
   FlexLinePlacement *placement
 ) {
 	for (uint32_t i = 0u; i < line->count; ++i) {
-		FlexLinePrepareContext prepare = {ctx, frame, line, placement, &children [line->start + i]};
-		flex_prepare_child(&prepare);
+		FlexChildData *entry = &children [line->start + i];
+		XentFlexAlign  align = ( XentFlexAlign ) entry->align_self;
+		if (align == XENT_FLEX_ALIGN_AUTO)
+			align = ( XentFlexAlign ) ctx->nodes.flex.align_items [xent_node_index(frame->node)];
+		entry->resolved_align    = ( uint8_t ) align;
+		entry->final_cross       = flex_resolved_cross_size(ctx, frame, line, entry, align);
+		entry->baseline_from_top = xent_node_baseline(ctx, entry->id, entry->final_cross);
+		if (!frame->row || align != XENT_FLEX_ALIGN_BASELINE) continue;
+		float edge = entry->margin_cross_lead + entry->baseline_from_top;
+		if (!placement->has_baseline_items || edge > placement->baseline_target) placement->baseline_target = edge;
+		placement->has_baseline_items = true;
 	}
 }
 
@@ -660,7 +550,15 @@ static FlexLinePlacement
 flex_prepare_line(XentCtx *ctx, FlexLayoutFrame const *frame, FlexLineData const *line, FlexChildData *children) {
 	FlexLinePlacement placement = {0};
 	flex_distribute_line_main(ctx, line, children, frame->available_main - line->base_main);
-	flex_resolve_line_justify(ctx, frame, line, children, &placement);
+	flex_resolve_spacing(
+	  (FlexSpacingRequest) {
+		( FlexSpacingMode ) ctx->nodes.flex.justify_content [xent_node_index(frame->node)],
+		line->count,
+		frame->gap,
+		frame->available_main - flex_occupied_main(ctx, line, children, frame->gap),
+	  },
+	  &placement.main_start_offset, &placement.effective_gap
+	);
 	flex_prepare_children(ctx, frame, line, children, &placement);
 	return placement;
 }
@@ -681,63 +579,33 @@ static float flex_cross_offset(
 	return entry->margin_cross_lead;
 }
 
-static void flex_child_size(FlexLayoutFrame const *frame, FlexChildData const *entry, float *out_w, float *out_h) {
-	*out_w = frame->row ? entry->final_main : entry->final_cross;
-	*out_h = frame->row ? entry->final_cross : entry->final_main;
-	if (*out_w < 0.0f) *out_w = 0.0f;
-	if (*out_h < 0.0f) *out_h = 0.0f;
-}
-
-static float
-flex_child_origin_x(FlexLayoutFrame const *frame, float main_cursor, float cross_cursor, float cross_offset) {
-	if (frame->row) return frame->content_x + main_cursor;
-	return frame->content_x + cross_cursor + cross_offset;
-}
-
-static float
-flex_child_origin_y(FlexLayoutFrame const *frame, float main_cursor, float cross_cursor, float cross_offset) {
-	return frame->row ? frame->content_y + cross_cursor + cross_offset : frame->content_y + main_cursor;
-}
-
-static void flex_layout_line_children(FlexLayoutChildrenRequest const *request) {
-	XentCtx                 *ctx          = request->ctx;
-	FlexLayoutFrame const   *frame        = request->frame;
-	FlexLineData const      *line         = request->line;
-	FlexLinePlacement const *placement    = request->placement;
-	FlexChildData           *children     = request->children;
-	float                    cross_cursor = request->cross_cursor;
-	float                    main_cursor  = placement->main_start_offset;
+static void flex_layout_line_children(
+  XentCtx *ctx, FlexLayoutFrame const *frame, FlexLineData const *line, FlexLinePlacement const *placement,
+  FlexChildData const *children, float cross_cursor
+) {
+	float main_cursor = placement->main_start_offset;
 	for (uint32_t i = 0u; i < line->count; ++i) {
-		FlexChildData *entry  = &children [line->start + i];
-		main_cursor          += entry->margin_lead;
-
-		float cross_offset    = flex_cross_offset(frame, line, placement, entry);
-		float child_w         = 0.0f;
-		float child_h         = 0.0f;
-		flex_child_size(frame, entry, &child_w, &child_h);
-
-		float child_origin_x = flex_child_origin_x(frame, main_cursor, cross_cursor, cross_offset);
-		float child_origin_y = flex_child_origin_y(frame, main_cursor, cross_cursor, cross_offset);
+		FlexChildData const *entry  = &children [line->start + i];
+		main_cursor                += entry->margin_lead;
+		float cross                 = cross_cursor + flex_cross_offset(frame, line, placement, entry);
+		float main_size             = fmaxf(entry->final_main, 0.0f);
+		float cross_size            = fmaxf(entry->final_cross, 0.0f);
 		xent_layout_dispatchnode(&(XentLayoutRequest) {
-		  ctx, entry->id, child_w, child_h, child_origin_x, child_origin_y, true, true});
+		  ctx, entry->id, frame->row ? main_size : cross_size, frame->row ? cross_size : main_size,
+		  frame->content_x + (frame->row ? main_cursor : cross), frame->content_y + (frame->row ? cross : main_cursor),
+		  true, true});
 		main_cursor += entry->final_main + entry->margin_trail;
 		if (i + 1u < line->count) main_cursor += placement->effective_gap;
-	}
-}
-
-static void flex_size_lines(
-  XentCtx *ctx, FlexLayoutFrame const *frame, FlexChildData *children, FlexLineData *lines, uint32_t line_count
-) {
-	for (uint32_t li = 0u; li < line_count; ++li) {
-		float cross = flex_size_line(ctx, frame, &lines [li], children);
-		if (frame->wrap_enabled) lines [li].cross_outer = cross;
 	}
 }
 
 static void flex_layout_lines(
   XentCtx *ctx, FlexLayoutFrame const *frame, FlexChildData *children, FlexLineData *lines, uint32_t line_count
 ) {
-	flex_size_lines(ctx, frame, children, lines, line_count);
+	for (uint32_t li = 0u; li < line_count; ++li) {
+		float cross = flex_size_line(ctx, frame, &lines [li], children);
+		if (frame->wrap_enabled) lines [li].cross_outer = cross;
+	}
 	for (uint32_t li = 0u; li < line_count; ++li) flex_expand_baseline_line(ctx, frame, &lines [li], children);
 	float line_gap          = 0.0f;
 	float total_lines_cross = flex_total_lines_cross(frame, lines, line_count, &line_gap);
@@ -769,8 +637,7 @@ static void flex_layout_lines(
 	float cross_cursor = cross_start_offset;
 	for (uint32_t li = 0u; li < line_count; ++li) {
 		FlexLinePlacement placement = flex_prepare_line(ctx, frame, &lines [li], children);
-		flex_layout_line_children(&(FlexLayoutChildrenRequest) {
-		  ctx, frame, &lines [li], &placement, children, cross_cursor});
+		flex_layout_line_children(ctx, frame, &lines [li], &placement, children, cross_cursor);
 		cross_cursor += lines [li].cross_outer;
 		if (li + 1u < line_count) cross_cursor += effective_line_gap;
 	}
@@ -862,11 +729,6 @@ static float flex_avail_main(bool hug, bool can_wrap, float dim, float avail, fl
 	return avail - pad;
 }
 
-static float flex_avail_cross(float dim, float avail, float pad) {
-	if (!isnan(dim)) return dim - pad;
-	return isfinite(avail) ? avail - pad : INFINITY;
-}
-
 static bool flex_axis_wrap(float dim, uint8_t wrap_flag, float available) {
 	return isnan(dim) && (wrap_flag != 0u || !isfinite(available));
 }
@@ -894,15 +756,10 @@ flex_wrap_axes(XentCtx *ctx, uint32_t idx, float available_w, float available_h,
 	  a.row ? a.wrap_w : a.wrap_h, can_wrap, a.row ? width : height, a.row ? available_w : available_h,
 	  a.row ? a.pad_w : a.pad_h
 	);
-	a.avail_cross
-	  = flex_avail_cross(a.row ? height : width, a.row ? available_h : available_w, a.row ? a.pad_h : a.pad_w);
+	float cross   = a.row ? height : width;
+	a.avail_cross = (isnan(cross) ? a.row ? available_h : available_w : cross) - (a.row ? a.pad_h : a.pad_w);
+	if (!isfinite(a.avail_cross)) a.avail_cross = INFINITY;
 	return a;
-}
-
-static void
-flex_apply_wrap_extents(FlexWrapAxes const *a, float main_extent, float cross_extent, float *width, float *height) {
-	if (a->wrap_w) *width = (a->row ? main_extent : cross_extent) + a->pad_w;
-	if (a->wrap_h) *height = (a->row ? cross_extent : main_extent) + a->pad_h;
 }
 
 void xent_flex_wrapcontent(
@@ -914,7 +771,8 @@ void xent_flex_wrapcontent(
 
 	float main_extent = 0.0f, cross_extent = 0.0f;
 	xent_flex_intrinsiccontent(ctx, node, a.avail_main, a.avail_cross, a.row, &main_extent, &cross_extent);
-	flex_apply_wrap_extents(&a, main_extent, cross_extent, width, height);
+	if (a.wrap_w) *width = (a.row ? main_extent : cross_extent) + a.pad_w;
+	if (a.wrap_h) *height = (a.row ? cross_extent : main_extent) + a.pad_h;
 }
 
 void xent_layout_nodeflex(XentLayoutRequest const *request) {

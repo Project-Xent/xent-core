@@ -80,15 +80,6 @@ static XentMeasureMode measure_axis_mode(float size, float available) {
 	return XENT_MEASURE_UNDEFINED;
 }
 
-static bool measure_size_ok(XentSize size) {
-	return isfinite(size.w) && size.w >= 0.0f && isfinite(size.h) && size.h >= 0.0f;
-}
-
-static void apply_measured_axes(float *width, float *height, XentSize size) {
-	if (isnan(*width)) *width = size.w;
-	if (isnan(*height)) *height = size.h;
-}
-
 bool xent_resolve_externalmeasure(
   XentCtx *ctx, XentNodeId node, float available_w, float available_h, float *width, float *height
 ) {
@@ -106,7 +97,9 @@ bool xent_resolve_externalmeasure(
 	};
 
 	XentSize size = {NAN, NAN};
-	if (!slot->fn(slot->userdata, &req, &size) || !measure_size_ok(size)) return false;
-	apply_measured_axes(width, height, size);
+	if (!slot->fn(slot->userdata, &req, &size)) return false;
+	if (!isfinite(size.w) || size.w < 0.0f || !isfinite(size.h) || size.h < 0.0f) return false;
+	if (isnan(*width)) *width = size.w;
+	if (isnan(*height)) *height = size.h;
 	return true;
 }

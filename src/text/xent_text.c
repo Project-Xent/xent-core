@@ -5,18 +5,7 @@ static bool is_valid_line_break_policy(XentLineBreakPolicy policy) {
 	return policy == XENT_LINEBREAK_NOWRAP || policy == XENT_LINEBREAK_WORDWRAP || policy == XENT_LINEBREAK_CHARWRAP;
 }
 
-static bool is_valid_measure_mode(XentMeasureMode mode) {
-	return mode == XENT_MEASURE_UNDEFINED
-	    || mode == XENT_MEASURE_AT_MOST
-	    || mode == XENT_MEASURE_EXACTLY
-	    || mode == XENT_MEASURE_MIN_CONTENT;
-}
-
 static bool is_valid_trim(XentTextTrim trim) { return trim <= XENT_TEXT_TRIM_PATH_ELLIPSIS; }
-
-static bool utf8_boundary(char const *text, size_t text_len, uint32_t at) {
-	return at == text_len || (( uint8_t ) text [at] & 0xc0u) != 0x80u;
-}
 
 static bool runs_tile_text(char const *text, XentTextRun const *runs, uint32_t count) {
 	size_t   text_len = strlen(text);
@@ -26,7 +15,7 @@ static bool runs_tile_text(char const *text, XentTextRun const *runs, uint32_t c
 		if (!(runs [i].font_size > 0.0f)) return false;
 		if (runs [i].length > text_len - consumed) return false;
 		consumed += runs [i].length;
-		if (!utf8_boundary(text, text_len, consumed)) return false;
+		if (consumed < text_len && (( uint8_t ) text [consumed] & 0xc0u) == 0x80u) return false;
 	}
 	return consumed == text_len;
 }
@@ -84,13 +73,6 @@ static bool style_key_stage(XentCtx *ctx, XentTextMeasureReq const *request, Xen
 	return true;
 }
 
-static void normalize_text_cache_key_for_backend(XentCtx const *ctx, XentTextCacheKey *key) {
-	if (ctx->text_backend != &ctx->mono_backend) return;
-	key->font_size   = 0.0f;
-	key->font_weight = 0u;
-	key->style       = (XentTextStyleBlob) {NULL, 0u};
-}
-
 static XentTextCacheKey
 text_cache_key_from_measure_request(XentCtx const *ctx, XentTextMeasureReq const *request, XentTextStyleBlob style) {
 	XentTextCacheKey key = {
@@ -106,7 +88,11 @@ text_cache_key_from_measure_request(XentCtx const *ctx, XentTextMeasureReq const
 	  request->width_mode,
 	  request->direction,
 	};
-	normalize_text_cache_key_for_backend(ctx, &key);
+	if (ctx->text_backend == &ctx->mono_backend) {
+		key.font_size   = 0.0f;
+		key.font_weight = 0u;
+		key.style       = (XentTextStyleBlob) {NULL, 0u};
+	}
 	return key;
 }
 
@@ -116,24 +102,19 @@ bool xent_text_backendvalid(XentTextBackend const *backend) {
 	return true;
 }
 
-static bool is_valid_width_constraint(XentMeasureMode mode, float width_constraint) {
-	if (mode != XENT_MEASURE_EXACTLY && mode != XENT_MEASURE_AT_MOST) return true;
-	return isfinite(width_constraint) && width_constraint >= 0.0f;
-}
-
 static bool is_valid_text_measure_request(XentCtx const *ctx, XentTextMeasureReq const *request) {
 	if (!ctx || !ctx->text_backend || !ctx->text_backend->measure) return false;
 	if (!request || !request->text) return false;
 	if (!is_valid_line_break_policy(request->line_break_policy)) return false;
-	if (!is_valid_measure_mode(request->width_mode)) return false;
 	if (!is_valid_trim(request->trim)) return false;
 	if (!are_valid_runs(request->text, request->runs, request->run_count)) return false;
-	return is_valid_width_constraint(request->width_mode, request->width_constraint);
-}
-
-static double begin_text_measure_profile(XentCtx *ctx) {
-	ctx->profile.text_measure_calls += 1u;
-	return xent_now_ms();
+	switch (request->width_mode) {
+	case XENT_MEASURE_UNDEFINED   :
+	case XENT_MEASURE_MIN_CONTENT : return true;
+	case XENT_MEASURE_AT_MOST     :
+	case XENT_MEASURE_EXACTLY     : return isfinite(request->width_constraint) && request->width_constraint >= 0.0f;
+	}
+	return false;
 }
 
 static void end_text_measure_profile(XentCtx *ctx, double measure_start_ms) {
@@ -254,15 +235,6 @@ static bool opt_str_eq(char const *a, char const *b) {
 	return a && b && strcmp(a, b) == 0;
 }
 
-static bool dup_opt_str(char const *next, char **out) {
-	if (!next) {
-		*out = NULL;
-		return true;
-	}
-	*out = xent_strdup(XENT_ALLOC_TEXT, next);
-	return *out != NULL;
-}
-
 static bool
 set_optional_text_field(XentCtx *ctx, XentNodeId node, char const *val, size_t field_offset, bool subtree_sem) {
 	if (!xent_node_valid(ctx, node)) return false;
@@ -275,7 +247,8 @@ set_optional_text_field(XentCtx *ctx, XentNodeId node, char const *val, size_t f
 
 	XentTextComp *t    = xent_text_compensure(&ctx->nodes, index);
 	char         *copy = NULL;
-	if (!t || !dup_opt_str(next, &copy)) return false;
+	if (t && next) copy = xent_strdup(XENT_ALLOC_TEXT, next);
+	if (!t || (next && !copy)) return false;
 
 	char **dst = ( char ** ) (( uint8_t * ) t + field_offset);
 	free(*dst);
@@ -399,25 +372,19 @@ bool xent_settextruns(XentCtx *ctx, XentNodeId node, XentTextRun const *runs, ui
 	return true;
 }
 
-static void invalidate_text_intrinsics(XentCtx *ctx) {
-	for (uint32_t s = 1u; s <= ctx->nodes.text_pool.count; ++s) {
-		XentTextComp *t = ( XentTextComp * ) xent_pool_get(&ctx->nodes.text_pool, sizeof(*t), s);
-		if (t && t->active) t->intrinsic_valid = 0u;
-	}
-}
-
-static void replace_text_backend(XentCtx *ctx, XentTextBackend const *next_backend) {
-	ctx->text_backend = next_backend;
-	xent_textcache_destroy(&ctx->text_cache);
-	( void ) xent_textcache_init(&ctx->text_cache);
-	invalidate_text_intrinsics(ctx);
-}
-
 bool xent_text_setbackend(XentCtx *ctx, XentTextBackend const *backend) {
 	if (!ctx) return false;
 	if (backend && !xent_text_backendvalid(backend)) return false;
 	XentTextBackend const *next_backend = backend ? backend : &ctx->mono_backend;
-	if (ctx->text_backend != next_backend) replace_text_backend(ctx, next_backend);
+	if (ctx->text_backend == next_backend) return true;
+
+	ctx->text_backend = next_backend;
+	xent_textcache_destroy(&ctx->text_cache);
+	( void ) xent_textcache_init(&ctx->text_cache);
+	for (uint32_t s = 1u; s <= ctx->nodes.text_pool.count; ++s) {
+		XentTextComp *t = ( XentTextComp * ) xent_pool_get(&ctx->nodes.text_pool, sizeof(*t), s);
+		if (t && t->active) t->intrinsic_valid = 0u;
+	}
 	return true;
 }
 
@@ -432,8 +399,9 @@ bool xent_text_measure(XentCtx *ctx, XentTextMeasureReq const *request, XentText
 	XentTextStyleBlob style = {NULL, 0u};
 	if (!style_key_stage(ctx, request, &style)) return false;
 
-	double           measure_start_ms = begin_text_measure_profile(ctx);
-	XentTextCacheKey cache_key        = text_cache_key_from_measure_request(ctx, request, style);
+	ctx->profile.text_measure_calls   += 1u;
+	double           measure_start_ms  = xent_now_ms();
+	XentTextCacheKey cache_key         = text_cache_key_from_measure_request(ctx, request, style);
 	if (xent_textcache_lookup(&ctx->text_cache, &cache_key, out_metrics)) {
 		end_text_measure_profile(ctx, measure_start_ms);
 		return true;

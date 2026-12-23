@@ -53,16 +53,16 @@ static bool is_auto_sized_parent(XentCtx const *ctx, XentNodeId node) {
 	    || (isnan(ctx->nodes.layout.style_h [i]) && isnan(ctx->nodes.layout.style_h_percent [i]));
 }
 
-static bool can_promote_dirty_root(XentCtx const *ctx, XentNodeId node) {
-	return is_flow_layout_container(ctx, node) && is_auto_sized_parent(ctx, node);
-}
-
 static XentNodeId promote_dirty_root(XentCtx const *ctx, XentNodeId dirty_node, XentNodeId root) {
 	XentNodeId candidate = dirty_node;
 	XentNodeId parent    = ctx->nodes.topology.parent [xent_node_index(dirty_node)];
 	if (parent != XENT_NODE_INVALID) candidate = parent;
 
-	while (candidate != dirty_node && candidate != root && can_promote_dirty_root(ctx, candidate)) {
+	while (candidate != dirty_node
+	       && candidate != root
+	       && is_flow_layout_container(ctx, candidate)
+	       && is_auto_sized_parent(ctx, candidate))
+	{
 		parent = ctx->nodes.topology.parent [xent_node_index(candidate)];
 		if (parent == XENT_NODE_INVALID || !is_flow_layout_container(ctx, parent)) break;
 		candidate = parent;
@@ -77,9 +77,10 @@ static bool is_ancestor_of(XentCtx const *ctx, XentNodeId maybe_ancestor, XentNo
 	return false;
 }
 
-static bool is_in_subtree(XentCtx const *ctx, XentNodeId root, XentNodeId node) {
-	if (root == node) return true;
-	return is_ancestor_of(ctx, root, node);
+static bool is_dirty_under(XentCtx const *ctx, XentNodeId root, XentNodeId node) {
+	return xent_node_valid(ctx, node)
+	    && xent_dirty_direct(ctx->nodes.layout.dirty_flags [xent_node_index(node)])
+	    && (root == node || is_ancestor_of(ctx, root, node));
 }
 
 static bool append_unique_root(XentNodeId *roots, uint32_t *root_count, XentNodeId root) {
@@ -98,18 +99,6 @@ static bool has_nested_root(XentCtx const *ctx, XentNodeId const *roots, uint32_
 	return false;
 }
 
-static void drop_nested_roots(XentCtx const *ctx, XentNodeId *roots, uint32_t root_count) {
-	for (uint32_t i = 0; i < root_count; ++i)
-		if (has_nested_root(ctx, roots, root_count, i)) roots [i] = XENT_NODE_INVALID;
-}
-
-static uint32_t compact_roots(XentNodeId *roots, uint32_t root_count) {
-	uint32_t compact = 0u;
-	for (uint32_t i = 0; i < root_count; ++i)
-		if (roots [i] != XENT_NODE_INVALID) roots [compact++] = roots [i];
-	return compact;
-}
-
 static uint32_t collect_recompute_roots(
   XentCtx const *ctx, XentNodeId root, XentNodeId const *direct_dirty, uint32_t direct_count, XentNodeId *out_roots
 ) {
@@ -120,8 +109,12 @@ static uint32_t collect_recompute_roots(
 		append_unique_root(out_roots, &root_count, promoted);
 	}
 
-	drop_nested_roots(ctx, out_roots, root_count);
-	return compact_roots(out_roots, root_count);
+	for (uint32_t i = 0; i < root_count; ++i)
+		if (has_nested_root(ctx, out_roots, root_count, i)) out_roots [i] = XENT_NODE_INVALID;
+	uint32_t kept = 0u;
+	for (uint32_t i = 0; i < root_count; ++i)
+		if (out_roots [i] != XENT_NODE_INVALID) out_roots [kept++] = out_roots [i];
+	return kept;
 }
 
 static XentRootSnap const *find_root_snapshot(XentCtx const *ctx, XentNodeId root) {
@@ -171,17 +164,21 @@ void xent_invalidate_rootsnapshots(XentCtx *ctx, XentNodeId node) {
 	if (node == XENT_NODE_INVALID || ctx->last_layout_root == node) ctx->last_layout_root = XENT_NODE_INVALID;
 }
 
+static bool root_has_valid_layout(XentCtx const *ctx, XentNodeId root) {
+	uint32_t idx = xent_node_index(root);
+	return isfinite(ctx->nodes.layout.decided_w [idx])
+	    && ctx->nodes.layout.decided_w [idx] >= 0.0f
+	    && isfinite(ctx->nodes.layout.decided_h [idx])
+	    && ctx->nodes.layout.decided_h [idx] >= 0.0f;
+}
+
 static bool
 can_reuse_root_snapshot(XentCtx const *ctx, XentNodeId root, float available_width, float available_height) {
 	XentRootSnap const *snap = find_root_snapshot(ctx, root);
 	if (!snap) return false;
 	if (!isfinite(snap->available_w) || !isfinite(snap->available_h)) return false;
 	if (snap->available_w != available_width || snap->available_h != available_height) return false;
-	uint32_t idx = xent_node_index(root);
-	return isfinite(ctx->nodes.layout.decided_w [idx])
-	    && ctx->nodes.layout.decided_w [idx] >= 0.0f
-	    && isfinite(ctx->nodes.layout.decided_h [idx])
-	    && ctx->nodes.layout.decided_h [idx] >= 0.0f;
+	return root_has_valid_layout(ctx, root);
 }
 
 static uint32_t count_subtree_nodes(XentCtx const *ctx, XentNodeId root, XentNodeId *stack, uint32_t stack_capacity) {
@@ -210,12 +207,7 @@ static uint32_t count_dirty_nodes(XentCtx *ctx, XentNodeId root) {
 	uint32_t dirty_count = 0u;
 	for (uint32_t i = 0; i < ctx->dirty_count; ++i) {
 		XentNodeId node = ctx->dirty_nodes [i];
-		if (xent_node_valid(ctx, node)
-		    && xent_dirty_direct(ctx->nodes.layout.dirty_flags [xent_node_index(node)])
-		    && is_in_subtree(ctx, root, node))
-		{
-			dirty_count += 1u;
-		}
+		if (is_dirty_under(ctx, root, node)) dirty_count += 1u;
 	}
 	return dirty_count;
 }
@@ -236,22 +228,9 @@ static void collect_dirty_nodes(XentCtx const *ctx, XentNodeId root, XentDirtyPl
 	uint32_t write = 0u;
 	for (uint32_t i = 0; i < ctx->dirty_count; ++i) {
 		XentNodeId node = ctx->dirty_nodes [i];
-		if (xent_node_valid(ctx, node)
-		    && xent_dirty_direct(ctx->nodes.layout.dirty_flags [xent_node_index(node)])
-		    && is_in_subtree(ctx, root, node))
-		{
-			plan->direct_dirty [write++] = node;
-		}
+		if (is_dirty_under(ctx, root, node)) plan->direct_dirty [write++] = node;
 	}
 	plan->direct_count = write;
-}
-
-static bool root_has_valid_layout(XentCtx const *ctx, XentNodeId root) {
-	uint32_t idx = xent_node_index(root);
-	return isfinite(ctx->nodes.layout.decided_w [idx])
-	    && ctx->nodes.layout.decided_w [idx] >= 0.0f
-	    && isfinite(ctx->nodes.layout.decided_h [idx])
-	    && ctx->nodes.layout.decided_h [idx] >= 0.0f;
 }
 
 static bool measure_dirty_plan_cost(XentCtx const *ctx, XentDirtyPlan *plan, uint32_t stack_cap) {
@@ -323,44 +302,12 @@ select_layout_strategy(XentCtx *ctx, XentLayoutPlanInputs const *inputs, XentDir
 	return XENT_LAYOUT_STRATEGY_FULL;
 }
 
-static void run_selected_layout(
-  XentCtx *ctx, XentLayoutPlanInputs const *inputs, XentLayoutStrategy strategy, XentDirtyPlan const *dirty_plan
-) {
-	if (strategy == XENT_LAYOUT_STRATEGY_DIRTY) {
-		run_dirty_plan(ctx, dirty_plan);
-		return;
-	}
-	if (strategy == XENT_LAYOUT_STRATEGY_FULL)
-		xent_layout_dispatchnode(&(XentLayoutRequest) {
-		  ctx, inputs->root, inputs->available_width, inputs->available_height, 0.0f, 0.0f});
-}
-
-static bool prepare_layout_work_order(
-  XentCtx *ctx, XentNodeId root, XentLayoutPlanInputs *inputs, XentLayoutStrategy strategy,
-  XentDirtyPlan const *dirty_plan
-) {
-	if (strategy == XENT_LAYOUT_STRATEGY_FULL) {
-		if (!xent_build_preorder(ctx, root)) return false;
-		inputs->total_nodes = ctx->work_count;
-		return true;
-	}
-
-	if (strategy == XENT_LAYOUT_STRATEGY_DIRTY)
-		return xent_build_preorderroots(ctx, dirty_plan->roots, dirty_plan->root_count);
-
-	ctx->work_count = 0u;
-	return true;
-}
-
 bool xent_layout_dirty(XentCtx const *ctx, XentNodeId root) {
 	if (!xent_node_valid(ctx, root) || ctx->dirty_count == 0u) return false;
 	if (xent_dirty_direct(ctx->nodes.layout.dirty_flags [xent_node_index(root)])) return true;
 	for (uint32_t i = 0u; i < ctx->dirty_count; ++i) {
 		XentNodeId node = ctx->dirty_nodes [i];
-		if (xent_node_valid(ctx, node)
-		    && xent_dirty_direct(ctx->nodes.layout.dirty_flags [xent_node_index(node)])
-		    && is_in_subtree(ctx, root, node))
-			return true;
+		if (is_dirty_under(ctx, root, node)) return true;
 	}
 	return false;
 }
@@ -377,10 +324,18 @@ bool xent_layout(XentCtx *ctx, XentNodeId root, float available_width, float ava
 	XentDirtyPlan      dirty_plan = {0};
 	XentLayoutStrategy strategy   = select_layout_strategy(ctx, &inputs, &dirty_plan);
 
-	if (!prepare_layout_work_order(ctx, root, &inputs, strategy, &dirty_plan)) return false;
-	run_selected_layout(ctx, &inputs, strategy, &dirty_plan);
-	if (strategy == XENT_LAYOUT_STRATEGY_FULL) xent_layout_mirror(ctx, &root, 1u);
-	if (strategy == XENT_LAYOUT_STRATEGY_DIRTY) xent_layout_mirror(ctx, dirty_plan.roots, dirty_plan.root_count);
+	if (strategy == XENT_LAYOUT_STRATEGY_FULL) {
+		if (!xent_build_preorder(ctx, root)) return false;
+		inputs.total_nodes = ctx->work_count;
+		xent_layout_dispatchnode(&(XentLayoutRequest) {ctx, root, available_width, available_height, 0.0f, 0.0f});
+		xent_layout_mirror(ctx, &root, 1u);
+	}
+	else if (strategy == XENT_LAYOUT_STRATEGY_DIRTY) {
+		if (!xent_build_preorderroots(ctx, dirty_plan.roots, dirty_plan.root_count)) return false;
+		run_dirty_plan(ctx, &dirty_plan);
+		xent_layout_mirror(ctx, dirty_plan.roots, dirty_plan.root_count);
+	}
+	else ctx->work_count = 0u;
 
 	if (ctx->work_count > 0u) xent_batch_quantizelayout(ctx);
 	if (ctx->work_count > 0u) xent_dirty_clearorder(ctx);

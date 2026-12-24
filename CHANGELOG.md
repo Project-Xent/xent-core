@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.4.4
+
+- added `XentTextStyle.slant` and `XentTextStyle.decorations`
+  (`XENT_TEXT_DECO_UNDERLINE`, `XENT_TEXT_DECO_STRIKE`) and carried them in the
+  display list through `XentDlCmd.u.text.style`; the encoded size of
+  `XentDlCmd` is still 64 bytes;
+- added `xent_minsize` to read back the minimum size of a node;
+- destroying a subtree while an observer is running is now deferred until the
+  reported tree change is finished instead of failing;
+- made text style lookup and hashing cheaper;
+- mingw release builds no longer carry unwind tables. Configure with
+  `--unwind=y` to keep them.
+
+### Breaking changes
+
+| Change | Migration |
+| --- | --- |
+| The `*_ms` timing fields of `XentProfStats` are removed; the counters stay | Time layout from the outside with a profiler |
+| `XentTextStyle` adds `slant` and `decorations`; `XentDlCmd.u.text` adds `style` | Rebuild `xent_display.h` consumers and zero-initialize `XentTextStyle` |
+
 ## 0.4.3
 
 - added general vector path and elliptical rounded-rectangle primitives to the
